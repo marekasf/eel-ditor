@@ -1,5 +1,23 @@
 # Release notes
 
+## Unreleased
+
+- **NEW:** Insert special character finds characters by their English Unicode names: "plus minus" gives ±, "arrow right" →, "degree" ° (English only, as the window says).
+- **CHANGED:** A file opened from Explorer is shown at once, before the other files of the last session are read; they come while it can already be edited. The whole session is also read several times faster.
+- **CHANGED:** A Visual Studio project's files outside its folder keep their subfolders under one node ("..\Common" with its folders below), instead of a flat row of "..\Common\Text\Lines"-like entries.
+- **FIXED:** Text typed while a file was being saved was marked saved though it was not in the file; closing the file then lost it without a question.
+- **FIXED:** Text typed while a file was being reloaded (a large one, changed by another program) was replaced; it is kept now, and the bar offers to reload or compare.
+- **FIXED:** A file opened twice while it was still being read (two clicks, or during the start) became two documents of one file.
+- **FIXED:** While a comparison of another file was shown (a file of a commit from the git log), Edit commands, Alt+Q, the status bar's line endings and encoding, and Find's "Replace all" in the current document changed the hidden document under it.
+- **FIXED:** A search started while another was still running could mix their results or show an error.
+- **FIXED:** Two files of a commit clicked quickly in the git log could end with the first one shown.
+- **FIXED:** A search result of a file closed since brought back the closed document, whose edits were then not saved, backed up or listed; the file is opened again now. The same for a file's history and for a comparison asked for just before its file was closed.
+- **FIXED:** Closing the other file of "Compare with an open file" left the comparison editing a closed document.
+- **FIXED:** "Save as" onto a file open in another document made two documents of one file; it is refused now, as renaming is.
+- **FIXED:** A comparison of a confidential document stayed readable when the document was hidden (after a minute without input or when a call started).
+- **FIXED:** Saving over a read-only file said so in Polish whatever the language of the program.
+- **FIXED:** "Loading…" disappeared while a second large file was still being read; Ctrl+Shift+E was listed for the files panel too, though it shows the hex view.
+
 ## 0.8.0
 
 - **NEW:** A folder dragged onto the window opens its files, with its subfolders: in a git repository the ones git does not ignore, elsewhere all outside hidden folders. Binary files are asked about: skip them or open them too (as bytes).

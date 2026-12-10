@@ -66,7 +66,7 @@ public partial class MainWindow
             first ??= doc;
             opened++;
         }
-        if (first is not null)
+        if (first is { IsClosed: false })
         {
             CloseDiff();
             Activate(first);

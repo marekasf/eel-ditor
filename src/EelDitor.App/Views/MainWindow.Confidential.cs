@@ -79,14 +79,19 @@ public partial class MainWindow
         if (ReferenceEquals(doc, _active)) FocusEditor();
     }
 
-    /// <summary>Covers what shows a hidden document: the editor, the secondary pane or preview, the map.</summary>
+    /// <summary>
+    /// Covers what shows a hidden document: the editor or a comparison over it (with the comparison's line panel), the
+    /// secondary pane or preview, the map.
+    /// </summary>
     internal void UpdateConfidentialCover()
     {
         bool mainHidden = _active is { ConfidentialHidden: true };
         ConfidentialCover.IsVisible = mainHidden;
-        // The editor under the cover must not take typing.
+        // The editor and a comparison under the cover must not take typing.
         Editor.IsHitTestVisible = !mainHidden;
-        if (mainHidden && Editor.TextArea.IsKeyboardFocusWithin) ConfidentialShow.Focus();
+        if (_diffView is { } diff) diff.IsHitTestVisible = !mainHidden;
+        if (mainHidden && (Editor.TextArea.IsKeyboardFocusWithin || _diffView?.IsKeyboardFocusWithin == true)) ConfidentialShow.Focus();
+        DiffLineHost.IsVisible = _diffView is { WordMode: false } && !mainHidden;
         bool secondaryHidden = _secondaryEditor is not null && _secondaryDocument is { ConfidentialHidden: true };
         bool previewHidden = _secondaryEditor is null && PreviewVisible && mainHidden;
         PreviewConfidentialCover.IsVisible = PreviewHost.Child is not null && (secondaryHidden || previewHidden);

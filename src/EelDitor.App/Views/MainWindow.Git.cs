@@ -713,7 +713,10 @@ public partial class MainWindow
         RefreshCommandStates();
     }
 
-    /// <summary>Counts the git tab's requests: a comparison still being read gives way to a later click or "Open file".</summary>
+    /// <summary>
+    /// Counts the requests for a comparison (the git tab, the git log) and for opening a file: a comparison still being
+    /// read gives way to a later click or "Open file".
+    /// </summary>
     private int _gitShowRequest;
 
     /// <summary>

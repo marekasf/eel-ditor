@@ -205,6 +205,14 @@ public sealed partial class EditorDocument : ObservableObject
     /// </summary>
     public bool OpenedToCompare { get; set; }
 
+    /// <summary>
+    /// Closed by the user. What still holds the document (a search result, a file's history, work that was waiting for
+    /// git or the disk) must not show it again: edits in it would be in no list, no backup and no save.
+    /// </summary>
+    public bool IsClosed { get; private set; }
+
+    public void MarkClosed() => IsClosed = true;
+
     /// <summary>The user closed the bar about the irregular rows of this CSV file (until it is opened again).</summary>
     public bool CsvNoticeDismissed { get; set; }
 
@@ -263,10 +271,22 @@ public sealed partial class EditorDocument : ObservableObject
         }
     }
 
-    public void MarkSaved()
+    /// <summary>What the document holds now: what a save writes, marked saved when the write has finished.</summary>
+    public readonly record struct SavedState(ITextSourceVersion Text, long Bytes);
+
+    public SavedState State => new(Document.Version, Bytes?.State ?? 0);
+
+    public void MarkSaved() => MarkSaved(State);
+
+    /// <summary>
+    /// The file now holds <paramref name="saved"/>. Edits made while it was being written are not in it: the document
+    /// stays modified (and is unmodified again when they are undone, see <see cref="ClearDirtyIfSameAsDisk"/>).
+    /// </summary>
+    public void MarkSaved(SavedState saved)
     {
-        Bytes?.MarkSaved();
-        Document.UndoStack.MarkAsOriginalFile();
+        Bytes?.MarkSaved(saved.Bytes);
+        if (saved.Text == Document.Version) Document.UndoStack.MarkAsOriginalFile();
+        else Document.UndoStack.DiscardOriginalFileMarker();
         MetadataDirty = false;
         OnPropertyChanged(nameof(IsDirty));
         OnPropertyChanged(nameof(Title));

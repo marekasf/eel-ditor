@@ -8,6 +8,7 @@ using Avalonia.Threading;
 using AvaloniaEdit.Document;
 using EelDitor.App.Documents;
 using EelDitor.App.Services;
+using EelDitor.Core.Files;
 using EelDitor.Core.Git;
 using EelDitor.Core.Text;
 using TextMateSharp.Grammars;
@@ -31,10 +32,15 @@ public partial class MainWindow
 
     internal DiffView? CurrentDiffView => _diffView;
 
-    /// <summary>A git comparison of a file that is not the active document (a staged change of a file not open).</summary>
-    private bool ComparesAnotherFile => _headComparison is { } c && !string.Equals(
-        System.IO.Path.GetFullPath(System.IO.Path.Combine(c.Root, c.Path)), _active?.FilePath is { } p ? System.IO.Path.GetFullPath(p) : null,
-        StringComparison.OrdinalIgnoreCase);
+    /// <summary>The file the comparison shows (its path; the left side's for two other files).</summary>
+    private string? _diffPath;
+
+    /// <summary>
+    /// The comparison shows another file than the active document under it (a file of a commit, a deleted file): the
+    /// commands that act on the active file (reload, hex view, compare with disk) would act on a file not in sight.
+    /// </summary>
+    private bool ComparesAnotherFile => _diffView is not null
+        && !FolderFiles.PathComparer.Equals(_diffPath is null ? null : System.IO.Path.GetFullPath(_diffPath), _active?.FilePath);
     private DiffLinePanel? _diffLinePanel;
 
     /// <summary>
@@ -100,7 +106,7 @@ public partial class MainWindow
         view.WordModeChanged += on =>
         {
             _settings.DiffWordMode = on;
-            DiffLineHost.IsVisible = !on;
+            UpdateConfidentialCover();
             FollowDiffInMap(view);
             OnActiveDocumentChangedForSearch();
             RefreshCommandStates();
@@ -108,12 +114,14 @@ public partial class MainWindow
         // The map follows the comparison and marks its changed lines.
         view.CurrentLineChanged += () => _documentMap?.RefreshChanges();
         _diffView = view;
+        _diffPath = path;
         _diskComparison = onDisk;
         view.CurrentLineChanged += RefreshToolbarStates;
         UpdateDocumentHeader();
         SetAsideSelection();
         Editor.IsVisible = false;
-        EditorHost.Children.Add(view);
+        // Under the cover of a hidden confidential document, as the editor.
+        EditorHost.Children.Insert(EditorHost.Children.IndexOf(ConfidentialCover), view);
 
         var linePanel = new DiffLinePanel();
         linePanel.SetFont(Editor.FontFamily, Editor.FontSize);
@@ -122,9 +130,9 @@ public partial class MainWindow
         view.CurrentLineChanged += () => linePanel.Show(view);
         _diffLinePanel = linePanel;
         DiffLineHost.Child = linePanel;
-        DiffLineHost.IsVisible = !view.WordMode;
         linePanel.Show(view);
         FollowDiffInMap(view);
+        UpdateConfidentialCover();
         UpdateDiffTools();
         RefreshCommandStates();
     }
@@ -160,6 +168,7 @@ public partial class MainWindow
         bool sameDoc = ReferenceEquals(_diffView.RightEditor.Document, Editor.Document);
         EditorHost.Children.Remove(_diffView);
         _diffView = null;
+        _diffPath = null;
         DetachSearchHighlighter();
         _headComparison = null;
         _diskComparison = false;
@@ -167,7 +176,7 @@ public partial class MainWindow
         UpdateDocumentHeader();
         _diffLinePanel = null;
         DiffLineHost.Child = null;
-        DiffLineHost.IsVisible = false;
+        UpdateConfidentialCover();
         UpdateDiffTools();
         Editor.IsVisible = true;
         if (sameDoc) Editor.CaretOffset = Math.Min(caret, Editor.Document.TextLength);
@@ -189,6 +198,7 @@ public partial class MainWindow
         if (root is null) { await Dialogs.Info(this, AppInfo.Name, Loc.T("Git.NotInRepo", doc.FileName)); return; }
         string rel = GitService.RelativePath(root, doc.FilePath);
         var bytes = await GitService.ShowAsync(root, "HEAD", rel);
+        if (doc.IsClosed) return; // closed while git was asked
         Activate(doc);
         OpenDiff($"HEAD: {rel}", bytes is null ? "" : DecodeFor(doc, bytes),
             Loc.T("Diff.Working", doc.FileName), doc.Document, rightEditable: true, doc.FilePath);
@@ -227,6 +237,7 @@ public partial class MainWindow
         if (doc.FilePath is null || !File.Exists(doc.FilePath)) return;
         if (doc.IsHex) { SetStatusMessage(Loc.T("Hex.NoCompare")); return; }
         var bytes = await File.ReadAllBytesAsync(doc.FilePath);
+        if (doc.IsClosed) return; // closed while the file was read
         Activate(doc);
         OpenDiff(Loc.T("Diff.OnDisk", doc.FileName, DiskTime(doc.FilePath)), DecodeFor(doc, bytes),
             Loc.T(doc.IsDirty ? "Diff.EditorUnsaved" : "Diff.Editor", doc.FileName), doc.Document, true, doc.FilePath, onDisk: true);
@@ -292,8 +303,10 @@ public partial class MainWindow
     private async Task CompareCommitWithCurrentAsync(EditorDocument doc, string root, GitCommit commit)
     {
         var bytes = await GitService.ShowAsync(root, commit.Hash, commit.PathAtCommit) ?? [];
-        Activate(doc);
-        OpenDiff($"{commit.ShortHash}: {commit.Subject}", DecodeFor(doc, bytes), Loc.T("Diff.Working", doc.FileName), doc.Document, true, doc.FilePath);
+        // The history stays shown after its file was closed: the comparison is with the file opened again.
+        if (await StillOpenAsync(doc) is not { } current) return;
+        Activate(current);
+        OpenDiff($"{commit.ShortHash}: {commit.Subject}", DecodeFor(current, bytes), Loc.T("Diff.Working", current.FileName), current.Document, true, current.FilePath);
     }
 
     private async Task OpenRevisionAsync(EditorDocument doc, string root, GitCommit commit)

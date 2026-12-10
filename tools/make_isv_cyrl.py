@@ -26,6 +26,7 @@ PROTECTED = re.compile(r"""
   | \b(?:Ctrl|Alt|Shift|Enter|Esc|Tab|OK|MB|CR\ LF|CR|LF|TSV|CSV|HTML|CSS|PDF|PATH|UTF-8|HEAD|Markdown|Windows|Unix|Mac|Word
         |Microsoft|Edge|Google|Chrome|Chromium|Diff|diff|push|Push|Log|upstream|stage|unstage|revert)\b
   | Eel-ditor
+  | U\+[0-9A-F]{4,6} | English\ only | plus\ minus | arrow\ right
   | --word-diff | --cached
   | ==tekst== | H~2~O | x\^2\^ | </?su[bp]>
   | !\[ime\]\(put\)

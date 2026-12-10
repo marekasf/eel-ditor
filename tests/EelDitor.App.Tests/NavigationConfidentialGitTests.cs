@@ -267,6 +267,23 @@ public class NavigationConfidentialGitTests
     }
 
     [AvaloniaFact]
+    public async Task TwoFilesOfACommitClickedQuickly_TheLaterOneIsShown()
+    {
+        if (!GitService.IsAvailable) return;
+        string repo = await RepoAsync();
+        var (w, _) = Open(repo, ("a.md", "one\ntwo\n"));
+        string hash = (await GitService.ResolveCommitAsync(repo, "HEAD"))!;
+        var commit = new GitCommit(hash, "Test", DateTimeOffset.Now, "second", "");
+        // Both are read at once; whichever git answers last, the comparison is of the file clicked last.
+        var first = w.ShowCommitFileChangesAsync(repo, null, commit, new GitCommitFile("M", "a.md"));
+        var second = w.ShowCommitFileChangesAsync(repo, null, commit, new GitCommitFile("A", "b.md"));
+        Assert.True(Until(() => first.IsCompleted && second.IsCompleted));
+        Settle();
+        Assert.Equal("b\n", w.CurrentDiffView?.RightEditor.Document.Text);
+        w.Close();
+    }
+
+    [AvaloniaFact]
     public async Task TheLog_ShowsAFilesHistory_WithItsLineCounts_AndAllCommitsAgainWhenTheFilterIsCleared()
     {
         if (!GitService.IsAvailable) return;

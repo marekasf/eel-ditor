@@ -7,6 +7,7 @@ using AvaloniaEdit.Document;
 using AvaloniaEdit.Rendering;
 using EelDitor.App.Documents;
 using EelDitor.App.Services;
+using EelDitor.Core.Files;
 using EelDitor.Core.Search;
 using EelDitor.Core.Text;
 
@@ -271,11 +272,16 @@ public partial class MainWindow
         var options = _findBar.Options;
         try { options.ToRegex(); } catch (ArgumentException) { return; }
         if (_findBar.Scope == SearchScope.OpenDocuments) ShowHitsForDocuments(_files.Documents.ToList(), options);
-        else if (_diffView is { } diff)
+        else FindAllInView(options, _findBar.Scope == SearchScope.Selection ? BarRange() : null);
+    }
+
+    /// <summary>"Find all" in what is shown: the comparison's editor while comparing, else the active document.</summary>
+    private void FindAllInView(SearchOptions options, (int Start, int End)? range)
+    {
+        if (_diffView is { } diff)
         {
             var target = new DiffSearchTarget(new WeakReference<TextEditor>(SearchEditor), diff.ActiveEditorTitle);
-            var hits = TextSearch.FindAll(SearchEditor.Document.Text, options, key: target,
-                range: _findBar.Scope == SearchScope.Selection ? BarRange() : null);
+            var hits = TextSearch.FindAll(SearchEditor.Document.Text, options, key: target, range: range);
             FindWindow.Push(_settings.FindHistory, options.Pattern);
             ShowSearchResults();
             var set = Results.Begin(Loc.T("Results.Header", options.Pattern, target.Title));
@@ -284,7 +290,18 @@ public partial class MainWindow
             Highlight(options);
         }
         else if (_active is not null)
-            ShowHitsForDocuments([_active], options, _findBar.Scope == SearchScope.Selection ? BarRange() : null);
+            ShowHitsForDocuments([_active], options, range);
+    }
+
+    /// <summary>"Replace all" in what is shown: the comparison's editor while comparing (if it can be edited), else the active document.</summary>
+    private int ReplaceAllInView(SearchOptions options, string replacement)
+    {
+        if (_diffView is null) return ReplaceAllIn(_active, options, replacement, inSelection: false);
+        if (!CanReplaceInSearchEditor) return 0;
+        var doc = SearchEditor.Document;
+        var (text, count) = TextSearch.ReplaceAll(doc.Text, options, replacement);
+        if (count > 0) doc.Replace(0, doc.TextLength, text);
+        return count;
     }
 
     // ---------------------------------------------------------------- find and replace in files (Ctrl+Shift+F / H)
@@ -319,7 +336,7 @@ public partial class MainWindow
         switch (action, dlg.Scope)
         {
             case (FindAction.FindAll, FilesScope.CurrentDocument):
-                if (_active is not null) ShowHitsForDocuments([_active], options);
+                FindAllInView(options, null);
                 break;
             case (FindAction.FindAll, FilesScope.OpenDocuments):
                 ShowHitsForDocuments(_files.Documents.ToList(), options);
@@ -328,7 +345,7 @@ public partial class MainWindow
                 await FindInFilesAsync(options, dlg.FileOptions);
                 break;
             case (FindAction.ReplaceAll, FilesScope.CurrentDocument):
-                dlg.ShowMessage(Loc.T("Find.Replaced", ReplaceAllIn(_active, options, dlg.ReplaceText, inSelection: false)));
+                dlg.ShowMessage(Loc.T("Find.Replaced", ReplaceAllInView(options, dlg.ReplaceText)));
                 break;
             case (FindAction.ReplaceAll, FilesScope.OpenDocuments):
                 dlg.ShowMessage(Loc.T("Find.Replaced", _files.Documents.Sum(d => ReplaceAllIn(d, options, dlg.ReplaceText, inSelection: false))));
@@ -463,6 +480,10 @@ public partial class MainWindow
         Highlight(options);
     }
 
+    /// <summary>The open files' texts by path: they are searched in their current (possibly unsaved) state.</summary>
+    private Dictionary<string, string> OpenTexts() => _files.Documents.Where(d => d.FilePath is not null)
+        .ToDictionary(d => d.FilePath!, d => d.Document.Text, FolderFiles.PathComparer);
+
     private async Task FindInFilesAsync(SearchOptions options, FileSearchOptions fileOptions)
     {
         if (!Directory.Exists(fileOptions.Directory))
@@ -487,10 +508,13 @@ public partial class MainWindow
         }
         timer.Start();
 
-        // Open documents are searched in their current (possibly unsaved) state.
-        var openTexts = _files.Documents.Where(d => d.FilePath is not null)
-            .ToDictionary(d => d.FilePath!, d => d.Document.Text, StringComparer.OrdinalIgnoreCase);
+        var openTexts = OpenTexts();
         var sw = System.Diagnostics.Stopwatch.StartNew();
+        // The dialog speaks of the latest search: one replaced by a newer search ends without a word.
+        void ShowOutcome(string message)
+        {
+            if (ReferenceEquals(cts, _fileSearchCts)) FindDialog.ShowMessage(message);
+        }
         try
         {
             var (files, hits) = await Task.Run(() => FileSearch.SearchAsync(fileOptions, options,
@@ -500,12 +524,12 @@ public partial class MainWindow
             Flush();
             string summary = Loc.T("Find.InFilesDone", hits, set.Rows.Count(r => r.FileHeader is not null), files, sw.Elapsed.TotalSeconds.ToString("N1"));
             Results.Finish(set, summary);
-            FindDialog.ShowMessage(summary);
+            ShowOutcome(summary);
         }
         catch (OperationCanceledException)
         {
             Flush();
-            FindDialog.ShowMessage(Loc.T("Find.Cancelled"));
+            ShowOutcome(Loc.T("Find.Cancelled"));
         }
         finally
         {
@@ -517,8 +541,7 @@ public partial class MainWindow
     {
         if (!Directory.Exists(fileOptions.Directory)) return;
         FindDialog.ShowMessage(Loc.T("Find.Searching"));
-        var openTexts = _files.Documents.Where(d => d.FilePath is not null)
-            .ToDictionary(d => d.FilePath!, d => d.Document.Text, StringComparer.OrdinalIgnoreCase);
+        var openTexts = OpenTexts();
         var perFile = new System.Collections.Concurrent.ConcurrentDictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         await Task.Run(() => FileSearch.SearchAsync(fileOptions, options, p => openTexts.GetValueOrDefault(p),
             found => perFile.AddOrUpdate(found[0].FilePath!, found.Count, (_, c) => c + found.Count), CancellationToken.None));
@@ -558,7 +581,7 @@ public partial class MainWindow
         public override string ToString() => Title;
     }
 
-    private async Task GoToHitAsync(SearchHit hit)
+    internal async Task GoToHitAsync(SearchHit hit)
     {
         if (hit.DocumentKey is DiffSearchTarget diffTarget)
         {
@@ -567,8 +590,9 @@ public partial class MainWindow
                 SelectHit(editor, hit);
             return;
         }
-        EditorDocument? doc = hit.DocumentKey as EditorDocument;
-        if (doc is null && hit.FilePath is not null) doc = await OpenFileAsync(hit.FilePath);
+        // A result of a document closed since: its file is opened again.
+        var doc = hit.DocumentKey is EditorDocument d ? await StillOpenAsync(d)
+            : hit.FilePath is not null ? await OpenFileAsync(hit.FilePath) : null;
         if (doc is null) return;
         Activate(doc);
         SelectHit(Editor, hit);

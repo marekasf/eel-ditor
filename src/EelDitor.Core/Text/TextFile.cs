@@ -22,6 +22,12 @@ public sealed class LoadedText
     public DateTime LastWriteTimeUtc { get; init; }
 }
 
+/// <summary>The file to be written over is read-only (the program says so in the user's language).</summary>
+public sealed class ReadOnlyFileException(string path) : UnauthorizedAccessException($"The file is read-only: {path}")
+{
+    public string FilePath { get; } = path;
+}
+
 public sealed class UnencodableCharactersException(TextEncoding encoding, IReadOnlyList<int> lines)
     : Exception($"Some characters cannot be encoded in {encoding.DisplayName}.")
 {
@@ -247,7 +253,7 @@ public static class TextFile
 
         var attributes = File.GetAttributes(fullPath);
         if (attributes.HasFlag(FileAttributes.ReadOnly))
-            throw new UnauthorizedAccessException($"Plik jest tylko do odczytu: {fullPath}");
+            throw new ReadOnlyFileException(fullPath);
 
         string temp = Path.Combine(dir, "." + Path.GetFileName(fullPath) + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp");
         try

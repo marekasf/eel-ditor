@@ -61,6 +61,39 @@ public class SolutionReaderTests
     }
 
     [Fact]
+    public void FilesOutsideTheProjectsFolder_KeepTheirSubfolders()
+    {
+        string dir = NewDir();
+        string project = Write(dir, "src/App/App.csproj", """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <ItemGroup>
+                <Compile Include="..\..\Common\**\*.cs" />
+              </ItemGroup>
+            </Project>
+            """);
+        Write(dir, "src/App/Program.cs");
+        Write(dir, "Common/Root.cs");
+        Write(dir, "Common/Text/Words.cs");
+        Write(dir, "Common/Text/Lines/Breaks.cs");
+        Write(dir, "Common/Io/Files.cs");
+
+        // Not "..\..\Common\Text\Lines" and its siblings side by side: one node for the way out, the tree below it.
+        Assert.Equal("""
+            Project App
+              Folder ..\..\Common
+                Folder Io
+                  File Files.cs
+                Folder Text
+                  Folder Lines
+                    File Breaks.cs
+                  File Words.cs
+                File Root.cs
+              File Program.cs
+
+            """.Replace("\r\n", "\n").Replace('\\', Path.DirectorySeparatorChar), Shape(SolutionReader.Read(project)));
+    }
+
+    [Fact]
     public void AnOldStyleProject_ListsItsFiles()
     {
         string dir = NewDir();

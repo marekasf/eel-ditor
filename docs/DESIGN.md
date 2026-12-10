@@ -128,6 +128,27 @@ test builds away from the running app's folder.
   (watchers are unreliable on network drives and with rename-replace saves). Unmodified files reload automatically
   (setting, default on); modified ones show a bar (reload / keep mine / compare). Own saves are ignored.
 - **Reload from disk** (F5, toolbar, file context menu) is undoable with Ctrl+Z.
+- **Work that takes a moment never takes the user's edits with it** (a review of what happens when the user acts while
+  something is still going on):
+  - **Saving** marks as saved what was written, not what the editor holds when the write ends: text typed while the
+    file was being written leaves the document unsaved (`EditorDocument.MarkSaved(SavedState)`). **Why:** typing right
+    after Ctrl+S was marked saved but was not in the file, and closing it then lost it without a question.
+  - **Reloading** (by hand or because the file changed) gives way to edits made while the file was being read: the
+    text stays, and the "changed on disk" bar offers to reload or compare. **Why:** the replace wiped what was typed
+    during the read of a large file.
+  - **A file is read once**, however many ask for it while it is read (two clicks, the user and the session's
+    restore): the later ones wait for the same read. **Why:** two documents of one file, the second save overwriting
+    the first.
+  - **The open files' list** waits only while the session's files are added: a closed document, the filter or a
+    document being shown update it at once. **Why:** a document closed during the start stayed in the list and a
+    click on it showed a document no longer open.
+  - **A closed document is never shown again** (`EditorDocument.IsClosed`): a search result, a file's history or
+    work that waited for git or the disk uses its file opened again, or nothing. A comparison showing it (the other
+    side of "Compare with an open file") ends with it. **Why:** a click on the result of a closed file brought back
+    the closed document; edits in it were in no list, no backup and no save.
+  - **"Save as" onto a file open in another document** is refused, as renaming onto one is (two documents of one file).
+  - **A search replaced by a newer one** keeps adding to its own results (each result set has its own file headers),
+    never to the newer one's.
 - **Large files** (default ≥ 10 MB, `LargeFileThresholdMb`): no highlighting, no Markdown rendering, word wrap off by
   default. No memory-mapped mode for multi-GB files — out of scope.
 
@@ -158,7 +179,13 @@ test builds away from the running app's folder.
 - Git status per file (M, A, U untracked, D, C conflict) as a coloured letter, VS Code style; a group shows branch and
   change count. On the hovered row a ✕ takes the letter's place and closes that file (unsaved changes are asked about).
 - Session (open files, caret positions) and recent files are restored at start; window position is remembered (so a
-  window snapped to half the screen comes back there).
+  window snapped to half the screen comes back there). **The file the user opens comes first**: a file from Explorer
+  (or, without one, the session's active file) is read with its backup and shown before the session's other files,
+  which are read while it is edited, and the list is rebuilt once after them, not after each file. **Why:** with a
+  hundred files in the session a file opened from Explorer waited for all of them (seconds; the list was rebuilt a
+  hundred times). The files still all come into memory; reading them only when clicked (as Visual Studio does) would
+  touch search in all files, backups and the disk watcher, and was left for later. A window closed before the session
+  is read does not save it, so the files not read yet stay in it.
 - The sidebar has tabs: Open files, Git, Map (document map). The first is named "Open files", not "Files", so it is
   not mistaken for a browser of the disk. Paths (also in the Git tab) are shortened by whole leading folders.
 - "Display as ›" in the file context menu replaces a global Language menu.
@@ -192,7 +219,8 @@ test builds away from the running app's folder.
   Teams call starts (Teams using the microphone, from Windows' CapabilityAccessManager records, new and classic Teams).
   Both are moments: a document shown again during a call stays shown. A cover with one link, "Show confidential
   content", takes the place of the text in the editor, and in the secondary pane or preview when they show it; the
-  map is hidden too and a cell being edited closes. The link, or choosing the document in Open files, shows it. After
+  map is hidden too and a cell being edited closes. A comparison over the editor lies under the cover too, with its
+  line panel hidden (it was added on top of the cover and stayed readable). The link, or choosing the document in Open files, shows it. After
   a restart a confidential document comes back hidden. Nothing is polled while no document is confidential.
 - **Back to a document, back to the same place**: the caret, the selection and the view come back exactly. The view
   is kept as the first line in view and how far into it (not as a pixel offset): AvaloniaEdit forgets the measured
@@ -596,6 +624,13 @@ diff-friendly mode.
 - Diff commands appear on the **main toolbar** after a separator only while comparing (no separate diff toolbar);
   commands that make no sense outside a comparison are disabled. Menu items and toolbar buttons are greyed out when
   not applicable — everywhere.
+- **While a comparison covers the editor, nothing acts on the document under it unseen.** The commands that edit or
+  move in the main editor's text (Edit, Format, Markdown, CSV, paragraph wrapping, the status bar's line endings and
+  encoding) are disabled — in the menu, on the toolbar and for their keys alike, by one rule
+  (`AllowedWhileComparing`); those that know the comparison (undo, the clipboard, the find bar, Find's "current
+  document") act on its editor. When the comparison shows **another file** than the active document (a file of a
+  commit from the git log, a deleted file), the commands about "the file" (reload, hex view, compare with disk) are
+  disabled too. **Why:** "Trim trailing whitespace", Alt+Q or "Replace all" changed a file the user did not see.
 - **Lines are matched as WinMerge and git do**, after the plain line diff (DiffPlex, Myers): inside a changed block
   (lines deleted and others inserted in one place) the lines are paired by similarity, in order (character-pair Dice
   coefficient, indentation and case left out, ≥ 0.5; the pairing with the most similarity overall). A line with no
@@ -806,8 +841,11 @@ diff-friendly mode.
 - **Insert special character…** (Edit menu): any Unicode character, category by category (punctuation, spaces and
   invisible characters with their names, arrows, mathematics, scripts, numbers, currencies, Latin with diacritics,
   Greek, Cyrillic, box drawing, shapes, symbols, technical, emoji), never all mixed together as in Word; recently used
-  first; a search takes the character itself or its code (U+2713). A click inserts at the caret and the window stays
-  open. .NET has no Unicode character names, so there is no search by name.
+  first; a search takes the character itself, its code (U+2713) or words of its **English Unicode name** ("plus minus"
+  → ±; every word starts a word of the name, short names first). .NET has no character names: they come from Python's
+  `unicodedata` (`tools/make_unicode_names.py` → `Assets/unicode-names.txt`, about 4,900 names, 150 KB) for the
+  window's categories and the ASCII symbols. **English only**, and the window says so under the box (user's decision):
+  there is no Polish or Interslavic list of the names. A click inserts at the caret and the window stays open.
 - **Find bar scope "Selection"** is a remembered range (anchors that survive Replace All inside it), set from a
   multi-line selection when the bar opens, or from the editor's selection when "Selection" is chosen by hand (an empty
   selection keeps the remembered range). Find, Find All, Replace and Replace All stay inside it; switching documents

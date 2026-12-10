@@ -20,10 +20,12 @@ public partial class MainWindow
     /// </summary>
     internal async Task ShowCommitFileChangesAsync(string root, string? from, GitCommit to, GitCommitFile file)
     {
+        int request = ++_gitShowRequest;
         from ??= await GitService.ParentAsync(root, to.Hash);
         string oldPath = file.OriginalPath ?? file.Path;
         byte[] after = file.Status.StartsWith('D') ? [] : await GitService.ShowAsync(root, to.Hash, file.Path) ?? [];
         byte[] before = from is null || file.Status.StartsWith('A') ? [] : await GitService.ShowAsync(root, from, oldPath) ?? [];
+        if (request != _gitShowRequest) return; // a later click was read first, or a file was opened meanwhile
         OpenDiff($"{(from is null ? "∅" : Short(from))}: {oldPath}", DecodeRevision(before),
             $"{to.ShortHash}: {to.Subject}", new TextDocument(DecodeRevision(after)), rightEditable: false, Path.Combine(root, file.Path));
         BringToFront();

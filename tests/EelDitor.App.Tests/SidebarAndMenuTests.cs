@@ -26,6 +26,24 @@ public class SidebarAndMenuTests
         return w;
     }
 
+    [AvaloniaFact]
+    public void CtrlShiftE_IsTheHexView_AndTheFilesPanelDoesNotShowIt()
+    {
+        string dir = TestDirs.New();
+        Directory.CreateDirectory(dir);
+        string path = Path.Combine(dir, "a.txt");
+        File.WriteAllText(path, "abc");
+        var w = Open(path);
+        // The files panel listed Ctrl+Shift+E too, though the hex view always took it.
+        Assert.DoesNotContain("Ctrl+Shift+E", w.CommandGestures()["view.filesPanel"]);
+        w.KeyPress(Key.E, RawInputModifiers.Control | RawInputModifiers.Shift, PhysicalKey.E, null);
+        var until = DateTime.UtcNow.AddSeconds(10);
+        var doc = ((OpenFilesModel)w.DataContext!).Active!;
+        while (!doc.IsHex && DateTime.UtcNow < until) { Dispatcher.UIThread.RunJobs(); Thread.Sleep(10); }
+        Assert.True(doc.IsHex);
+        w.Close();
+    }
+
     private static MenuItem TopMenu(MainWindow w, string key) =>
         w.MainMenu.Items.OfType<MenuItem>().Single(i => (string?)i.Header == Loc.T(key));
 

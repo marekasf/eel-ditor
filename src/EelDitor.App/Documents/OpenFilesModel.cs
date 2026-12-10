@@ -116,6 +116,7 @@ public sealed partial class OpenFilesModel : ObservableObject
         {
             newValue.IsActive = true;
             newValue.LastActivated = ++_activationCounter;
+            if (_rebuildPending) Rebuild(); // the shown document is in the list
         }
     }
 
@@ -126,6 +127,44 @@ public sealed partial class OpenFilesModel : ObservableObject
         {
             if (e.PropertyName == nameof(EditorDocument.FilePath)) Rebuild();
         };
+        if (_deferred > 0) _rebuildPending = true;
+        else Rebuild();
+    }
+
+    private int _deferred;
+    private bool _rebuildPending;
+
+    /// <summary>
+    /// Adds documents without rebuilding the list after each one (it is rebuilt when the returned object is disposed):
+    /// a session of a hundred files rebuilt the whole tree a hundred times. Only adding waits: any other change (a
+    /// closed document, the filter, the shown document) rebuilds the list at once, with the documents added so far.
+    /// </summary>
+    public IDisposable DeferRebuild()
+    {
+        _deferred++;
+        return new Deferral(this);
+    }
+
+    private sealed class Deferral(OpenFilesModel model) : IDisposable
+    {
+        private bool _done;
+
+        public void Dispose()
+        {
+            if (_done) return;
+            _done = true;
+            if (--model._deferred == 0 && model._rebuildPending) model.Rebuild();
+        }
+    }
+
+    /// <summary>Puts <paramref name="order"/> first, in that order; the other documents follow in their own order.</summary>
+    public void Reorder(IReadOnlyList<EditorDocument> order)
+    {
+        var rest = _documents.Where(d => !order.Contains(d)).ToList();
+        var all = order.Where(_documents.Contains).Concat(rest).ToList();
+        if (all.SequenceEqual(_documents)) return;
+        _documents.Clear();
+        _documents.AddRange(all);
         Rebuild();
     }
 
@@ -160,6 +199,7 @@ public sealed partial class OpenFilesModel : ObservableObject
 
     public void Rebuild()
     {
+        _rebuildPending = false;
         foreach (var g in AllGroups()) _collapsed[g.Directory] = !g.IsExpanded;
 
         var filtered = string.IsNullOrWhiteSpace(Filter)

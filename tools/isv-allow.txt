@@ -109,7 +109,9 @@ matter
 Mixed
 Normalizuje
 pikselov
+podkatalogami
 Podkatalogy
+podpověd
 polupustyh
 pop
 prěskrolovany
@@ -146,6 +148,11 @@ www
 šestnadsetkovom
 Šestnadsetkovy
 šestnadsetkovyh
+
+# English on purpose: the special characters are searched by their English names
+[unknown] arrow
+[unknown] only
+[unknown] right
 
 # Correct phrases: a contrast with "ne", or a case that belongs to another word of the sentence
 [agreement] podobne bukvam

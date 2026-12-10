@@ -211,10 +211,12 @@ public partial class MainWindow
     private async Task<bool> SaveBytesAsync(EditorDocument doc, string path)
     {
         var buffer = doc.Bytes!;
+        EditorDocument.SavedState state;
         try
         {
             if (doc.FilePath is not null) _monitor.Unwatch(doc.FilePath);
             var bytes = buffer.ToArray();
+            state = doc.State;
             doc.LastKnownHash = Convert.ToHexString(SHA1.HashData(bytes));
             doc.LastWriteTimeUtc = await TextFile.SaveBytesAsync(path, bytes);
             ResortByDate();
@@ -222,7 +224,7 @@ public partial class MainWindow
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            await Dialogs.Info(this, AppInfo.Name, Loc.T("Error.Save", path, ex.Message));
+            await Dialogs.Info(this, AppInfo.Name, Loc.T("Error.Save", path, SaveErrorText(ex)));
             if (doc.FilePath is not null) _monitor.Watch(doc.FilePath);
             return false;
         }
@@ -232,7 +234,7 @@ public partial class MainWindow
         doc.Document.FileName = doc.FilePath;
         _monitor.Watch(doc.FilePath);
         doc.DiskState = DiskState.Normal;
-        doc.MarkSaved();
+        doc.MarkSaved(state);
         doc.RaiseDirtyChanged();
         if (renamed) AddRecent(doc.FilePath);
         if (ReferenceEquals(doc, _active)) { UpdateStatus(); UpdateInfoBar(); UpdateTitle(); RefreshCommandStates(); }

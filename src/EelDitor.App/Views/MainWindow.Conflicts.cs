@@ -149,6 +149,7 @@ public partial class MainWindow
         string Decode(byte[]? b) => b is null ? "" : TextFile.Decode(b).Text;
         string ours = Decode(await GitService.ShowAsync(root, ":2", rel));
         string theirs = Decode(await GitService.ShowAsync(root, ":3", rel));
+        if (doc.IsClosed) return; // closed while git was asked
         Activate(doc);
         OpenDiff($"{Loc.T("Conflict.Ours")}: {rel}", DiffView.ReadOnlyDocument(ours), false,
             $"{Loc.T("Conflict.Theirs")}: {rel}", DiffView.ReadOnlyDocument(theirs), false, doc.FilePath);

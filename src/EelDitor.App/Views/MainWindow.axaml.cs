@@ -136,8 +136,9 @@ public partial class MainWindow : Window
             EnsureOnScreen();
             BringToFront();
             _gitOnlyStartup = RequestedGitRoot(args) is not null;
-            if (!_gitOnlyStartup) await RestoreSessionAsync();
-            await OpenLaunchTargetsAsync(args);
+            // The files the user is opening come first; the session's other files are read while they are edited.
+            if (!_gitOnlyStartup) await RestoreSessionAsync(() => OpenLaunchTargetsAsync(args), LaunchFiles(args));
+            else await OpenLaunchTargetsAsync(args);
             if (!_gitOnlyStartup && _solutionPath is null && _files.Documents.Count == 0) NewDocument();
             if (_files.Documents.Count == 0) Editor.IsReadOnly = true;
             if (!_gitOnlyStartup) Editor.Focus();
@@ -160,6 +161,18 @@ public partial class MainWindow : Window
         // The sending process may still hold the foreground for a moment; ask again once it has exited.
         await Task.Delay(250);
         BringToFront();
+    }
+
+    /// <summary>The full paths of the files given on the command line (Explorer's "Open with").</summary>
+    private static HashSet<string> LaunchFiles(IReadOnlyList<string> targets)
+    {
+        var paths = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        foreach (var arg in targets.Where(arg => !arg.StartsWith('-')))
+        {
+            try { paths.Add(Path.GetFullPath(arg)); }
+            catch (Exception) { }
+        }
+        return paths;
     }
 
     private async Task OpenLaunchTargetsAsync(IReadOnlyList<string> targets)
@@ -814,9 +827,9 @@ public partial class MainWindow : Window
         if (e.Source is TextBox && e.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift && !functionKey) return;
         if (e.Source is TextBox && e.Key is Key.A or Key.C or Key.V or Key.X or Key.Z or Key.Y or Key.Left or Key.Right or Key.Home or Key.End or Key.Back or Key.Delete) return;
 
-        // While comparing, editing commands would act on the hidden main editor; let the focused diff editor
-        // handle those keys natively (copy, paste, undo…) and keep only file, view and diff commands.
-        if (_keyMap.Handle(e, _diffView is null ? null : AllowedWhileComparing))
+        // While comparing, the commands that would act on the hidden main editor cannot run (AllowedWhileComparing):
+        // their keys go to the focused diff editor.
+        if (_keyMap.Handle(e))
         {
             e.Handled = true;
             if (e.KeyModifiers.HasFlag(KeyModifiers.Alt)) _altShortcutUsed = true;
@@ -829,12 +842,18 @@ public partial class MainWindow : Window
     /// </summary>
     private bool _altShortcutUsed;
 
-    private static bool AllowedWhileComparing(AppCommand c) =>
-        c.Id is "edit.undo" or "edit.redo" or "edit.copy" or "edit.cut" or "edit.paste" or "edit.selectAll" ||
-        !(c.Id.StartsWith("edit.", StringComparison.Ordinal)
-          || c.Id.StartsWith("md.", StringComparison.Ordinal)
-          || (c.Id.StartsWith("search.", StringComparison.Ordinal) && c.Id is not ("search.find" or "search.replace" or "search.next" or "search.prev"
-              or "search.nextSelected" or "search.prevSelected" or "search.findInFiles" or "search.nextResult" or "search.prevResult")));
+    /// <summary>
+    /// A comparison covers the main editor: the commands that edit or move in its text would act on a document the
+    /// user does not see. Those that know the comparison (undo, the clipboard, the find bar) act on its editor.
+    /// </summary>
+    private static bool AllowedWhileComparing(string id) =>
+        id is "edit.undo" or "edit.redo" or "edit.copy" or "edit.cut" or "edit.paste" or "edit.pastePlain" or "edit.selectAll" ||
+        !(id.StartsWith("edit.", StringComparison.Ordinal)
+          || id.StartsWith("md.", StringComparison.Ordinal)
+          || id.StartsWith("csv.", StringComparison.Ordinal)
+          || id.StartsWith("wrap.", StringComparison.Ordinal)
+          || (id.StartsWith("search.", StringComparison.Ordinal) && id is not ("search.find" or "search.replace" or "search.next" or "search.prev"
+              or "search.nextSelected" or "search.prevSelected" or "search.findInFiles" or "search.replaceInFiles" or "search.nextResult" or "search.prevResult")));
 
     private void OnWindowKeyUp(object? sender, KeyEventArgs e)
     {

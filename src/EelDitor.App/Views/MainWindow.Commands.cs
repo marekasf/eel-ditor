@@ -130,6 +130,11 @@ public partial class MainWindow
             var inner = canExecute;
             canExecute = () => _active is not { IsHex: true } && (inner?.Invoke() ?? true);
         }
+        if (!AllowedWhileComparing(id))
+        {
+            var inner = canExecute;
+            canExecute = () => _diffView is null && (inner?.Invoke() ?? true);
+        }
         var cmd = new AppCommand
         {
             Id = id,
@@ -316,7 +321,7 @@ public partial class MainWindow
         // Before "file.reload": the first command that can run takes F5, and while comparing it is this one.
         Add("diff.refresh", "Menu.Compare.Refresh", () => _ = RefreshDiffAsync(), ["F5"], () => _diffView is not null, tooltipKey: "Menu.Compare.RefreshTip");
         Add("file.reload", "Menu.File.Reload", () => { if (_active is not null) _ = ReloadAsync(_active, null); }, ["F5"],
-            () => _active is { FilePath: not null, DiskState: not DiskState.Deleted });
+            () => _active is { FilePath: not null, DiskState: not DiskState.Deleted } && !ComparesAnotherFile);
         Add("file.save", "Menu.File.Save", () => { _cellEditCheckpoint?.Invoke(); if (_active is not null) _ = SaveAsync(_active); }, ["Ctrl+S"], () => _active is not null);
         Add("file.saveAs", "Menu.File.SaveAs", () => { if (_active is not null) _ = SaveAsync(_active, saveAs: true); }, ["F12", "Ctrl+Alt+S"]);
         Add("file.saveAll", "Menu.File.SaveAll", () => { _cellEditCheckpoint?.Invoke(); _ = SaveAllAsync(); }, ["Ctrl+Shift+S"], () => _files.Documents.Any(doc => doc.IsDirty));
@@ -409,7 +414,7 @@ public partial class MainWindow
         {
             if (_active is { } doc)
                 _ = SwitchViewAsync(doc, !doc.IsHex ? EditorDocument.HexSyntax : doc.LooksBinary ? EditorDocument.PlainTextSyntax : null);
-        }, ["Ctrl+Shift+E"], () => _active is { FilePath: not null, DiskState: not DiskState.Deleted }, () => _active?.IsHex == true,
+        }, ["Ctrl+Shift+E"], () => _active is { FilePath: not null, DiskState: not DiskState.Deleted } && !ComparesAnotherFile, () => _active?.IsHex == true,
             tooltipKey: "Menu.View.HexTip");
         Add("view.wrap", "Menu.View.WordWrap", ToggleWordWrap, ["Alt+Z"], () => CanToggleWrap,
             isChecked: () => CanToggleWrap && (_active is { IsLarge: false } && _markdown is not { Csv: not null } ? Editor.WordWrap : _settings.WordWrap), tooltipKey: "Menu.View.WordWrapTip");
@@ -498,7 +503,7 @@ public partial class MainWindow
         Add("settings.autoReload", "Menu.Settings.AutoReload", () => _settings.AutoReloadUnmodified = !_settings.AutoReloadUnmodified, null, () => true, () => _settings.AutoReloadUnmodified);
         Add("help.shortcuts", "Menu.Help.Shortcuts", ShowShortcuts, ["F1"]);
         Add("file.console", "Menu.File.Console", () => OpenConsole(_active?.DirectoryPath), null, () => _active?.FilePath is not null);
-        Add("view.filesPanel", "Menu.View.FilesPanel", () => ShowSideTab(FilesListTab), ["Ctrl+Shift+E", "Ctrl+Alt+E"]);
+        Add("view.filesPanel", "Menu.View.FilesPanel", () => ShowSideTab(FilesListTab), ["Ctrl+Alt+E"]); // Ctrl+Shift+E is the hex view
         Add("view.gitPanel", "Menu.View.GitPanel", () => ShowSideTab(GitTab), ["Ctrl+Shift+G", "Ctrl+Alt+G"]);
         Add("view.map", "Menu.View.DocumentMap", () => ShowSideTab(MapTab), ["Ctrl+Shift+J", "Ctrl+Alt+M"]);
         Add("view.preview", "Menu.View.Preview", TogglePreview, ["Ctrl+Shift+V"], () => PreviewVisible || _active is not null,
@@ -753,7 +758,9 @@ public partial class MainWindow
 
     private void RefreshToolbarStates()
     {
+        // The status bar's conversions of the file, as the editing commands, wait for the comparison to close.
         if (_wrapCombo is not null) _wrapCombo.IsEnabled = _diffView is null;
+        StatusEol.IsEnabled = StatusEncoding.IsEnabled = _diffView is null;
         foreach (var (button, cmd) in _toolButtons)
             button.IsEnabled = CanUseTool(cmd);
         foreach (var (button, cmd) in _toggleButtons)

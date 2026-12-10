@@ -275,29 +275,36 @@ public static class SolutionReader
             var parent = node;
             if (!string.IsNullOrEmpty(relDir))
             {
-                if (relDir.StartsWith("..", StringComparison.Ordinal) || System.IO.Path.IsPathRooted(relDir))
+                string key = "";
+                foreach (var part in FolderNames(relDir))
                 {
-                    if (!folders.TryGetValue(relDir, out parent))
-                        node.Children.Add(parent = folders[relDir] = new SolutionNode(SolutionNodeKind.Folder, relDir, null));
-                }
-                else
-                {
-                    string key = "";
-                    foreach (var part in relDir.Split(System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar))
+                    key = key.Length == 0 ? part : key + System.IO.Path.DirectorySeparatorChar + part;
+                    if (!folders.TryGetValue(key, out var next))
                     {
-                        key = key.Length == 0 ? part : key + System.IO.Path.DirectorySeparatorChar + part;
-                        if (!folders.TryGetValue(key, out var next))
-                        {
-                            next = folders[key] = new SolutionNode(SolutionNodeKind.Folder, part, null);
-                            parent.Children.Add(next);
-                        }
-                        parent = next;
+                        next = folders[key] = new SolutionNode(SolutionNodeKind.Folder, part, null);
+                        parent.Children.Add(next);
                     }
+                    parent = next;
                 }
             }
             parent.Children.Add(new SolutionNode(SolutionNodeKind.File, System.IO.Path.GetFileName(file), file));
         }
         Sort(node);
+    }
+
+    /// <summary>
+    /// The folders of a relative folder, outermost first. A folder outside the project's has its way there as its
+    /// first name ("..\Shared", "D:\Shared") and its subfolders below it, as any other folder.
+    /// </summary>
+    private static IEnumerable<string> FolderNames(string relDir)
+    {
+        string root = System.IO.Path.GetPathRoot(relDir) ?? "";
+        var parts = relDir[root.Length..].Split([System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar],
+            StringSplitOptions.RemoveEmptyEntries);
+        int up = parts.TakeWhile(p => p == "..").Count();
+        int head = root.Length > 0 || up > 0 ? Math.Min(up + 1, parts.Length) : 0;
+        if (head > 0) yield return root + string.Join(System.IO.Path.DirectorySeparatorChar, parts[..head]);
+        foreach (var part in parts[head..]) yield return part;
     }
 
     private static string Resolve(string dir, string relative) =>

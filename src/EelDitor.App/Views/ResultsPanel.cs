@@ -24,6 +24,13 @@ public sealed class ResultSet
     public required string Title { get; init; }
     public ObservableCollection<ResultRow> Rows { get; } = [];
     public int HitCount { get; set; }
+
+    /// <summary>The header row of each file, by its key: a search still running adds to its own set only.</summary>
+    internal Dictionary<string, ResultRow> Headers { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>What the search said when it ended (its time, files searched); null while it runs.</summary>
+    public string? Summary { get; set; }
+
     public override string ToString() => Title;
 }
 
@@ -37,7 +44,6 @@ public sealed class ResultsPanel : DockPanel
     private readonly ComboBox _history = new() { MinWidth = 280, FontSize = 12 };
     private readonly TextBlock _summary = new() { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0), FontSize = 12 };
     private readonly ObservableCollection<ResultSet> _sets = [];
-    private readonly Dictionary<string, ResultRow> _headers = new(StringComparer.OrdinalIgnoreCase);
 
     public ResultsPanel()
     {
@@ -83,10 +89,11 @@ public sealed class ResultsPanel : DockPanel
 
     public ResultSet? Current => _history.SelectedItem as ResultSet;
 
+    internal string SummaryText => _summary.Text ?? "";
+
     public ResultSet Begin(string title)
     {
         var set = new ResultSet { Title = title };
-        _headers.Clear();
         _sets.Add(set);
         while (_sets.Count > 15) _sets.RemoveAt(0);
         _history.SelectedItem = set;
@@ -100,10 +107,10 @@ public sealed class ResultsPanel : DockPanel
         foreach (var group in hits.GroupBy(h => h.FilePath ?? h.DocumentKey?.ToString() ?? ""))
         {
             string key = group.Key;
-            if (!_headers.TryGetValue(key, out var header))
+            if (!set.Headers.TryGetValue(key, out var header))
             {
                 header = new ResultRow { FileHeader = group.First().FilePath ?? key };
-                _headers[key] = header;
+                set.Headers[key] = header;
                 set.Rows.Add(header);
             }
             int insertAt = set.Rows.IndexOf(header) + 1 + header.Count;
@@ -116,18 +123,23 @@ public sealed class ResultsPanel : DockPanel
             // Refresh header text with the new count.
             int hi = set.Rows.IndexOf(header);
             set.Rows[hi] = new ResultRow { FileHeader = header.FileHeader, Count = header.Count };
-            _headers[key] = set.Rows[hi];
+            set.Headers[key] = set.Rows[hi];
         }
         UpdateSummary(set);
     }
 
     public void Finish(ResultSet set, string summary)
     {
-        _summary.Text = summary;
+        set.Summary = summary;
+        UpdateSummary(set);
     }
 
-    private void UpdateSummary(ResultSet set) =>
-        _summary.Text = Loc.T("Results.Summary", set.HitCount, set.Rows.Count(r => r.FileHeader is not null));
+    /// <summary>The summary of the shown set (another search, ended or still running, does not touch it).</summary>
+    private void UpdateSummary(ResultSet set)
+    {
+        if (!ReferenceEquals(Current, set)) return;
+        _summary.Text = set.Summary ?? Loc.T("Results.Summary", set.HitCount, set.Rows.Count(r => r.FileHeader is not null));
+    }
 
     /// <summary>Moves the selection to the next/previous hit and activates it (F4 / Shift+F4).</summary>
     public void Step(int direction)

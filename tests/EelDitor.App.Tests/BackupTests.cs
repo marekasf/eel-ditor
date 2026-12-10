@@ -88,6 +88,40 @@ public class BackupTests
     }
 
     [AvaloniaFact]
+    public void AFileFromExplorerWithUnsavedChanges_IsShownWithThem_BeforeTheRestOfTheSession()
+    {
+        // The file the user opens comes first, ahead of the session: whole, with its backup, never the disk's text
+        // with the backup laid over it while it is being edited.
+        SettingsStore.UseDirectory(TestDirs.New());
+        var (w1, file) = WindowWithUnsavedWork();
+        string other = TempFile("other.txt", "another file of the session");
+        var opening = w1.OpenFileAsync(other);
+        while (!opening.IsCompleted) { Dispatcher.UIThread.RunJobs(); Thread.Sleep(10); }
+        Pump(1500);
+        w1.SimulateCrashForTests();
+        w1.Close();
+
+        var w2 = new MainWindow(new AppSettings(), [file]);
+        w2.Show();
+        string? firstShown = null;
+        var until = DateTime.UtcNow.AddSeconds(30);
+        while (!w2.StartupCompleted && DateTime.UtcNow < until)
+        {
+            Dispatcher.UIThread.RunJobs();
+            if (firstShown is null && ((OpenFilesModel)w2.DataContext!).Active is { FilePath: not null } shown && shown.FilePath == file)
+                firstShown = shown.Document.Text;
+            Thread.Sleep(5);
+        }
+        Pump(100);
+        Assert.Equal("changed, not saved", firstShown);
+        Assert.Equal(file, ((OpenFilesModel)w2.DataContext!).Active?.FilePath);
+        Assert.Contains(Docs(w2), d => d.FilePath == other);
+        Assert.Contains(Docs(w2), d => d.IsUntitled && d.Document.Text.StartsWith("a note"));
+        w2.SimulateCrashForTests();
+        w2.Close();
+    }
+
+    [AvaloniaFact]
     public void ClosingTheWindow_DoesNotAsk_AndTheNextStartRestores()
     {
         SettingsStore.UseDirectory(TestDirs.New());

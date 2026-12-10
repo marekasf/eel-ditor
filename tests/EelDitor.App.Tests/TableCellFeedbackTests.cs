@@ -677,6 +677,33 @@ public class TableCellFeedbackTests
     }
 
     [AvaloniaFact]
+    public void SpecialCharacters_AreFoundByTheirEnglishNames()
+    {
+        // "plus minus" and even "plus" found nothing: only a code or the character itself was searched.
+        var window = new SpecialCharacters(_ => { }, [], new FontFamily("Consolas"));
+        window.Show();
+        window.ShowSearch("plus minus");
+        Assert.Equal("±", window.Shown[0]);
+        window.ShowSearch("plus");
+        Assert.Equal("+", window.Shown[0]);                                    // "plus sign": the shortest name first
+        Assert.Contains("±", window.Shown);
+        Assert.Contains("⊕", window.Shown);
+        window.ShowSearch("Arrow Right");
+        Assert.Equal("→", window.Shown[0]);
+        window.ShowSearch("check mar");                                         // word beginnings, any case
+        Assert.Contains("✓", window.Shown);
+        window.ShowSearch("degree");
+        Assert.Equal("°", window.Shown[0]);
+        window.ShowSearch("em dash");
+        Assert.Equal("—", window.Shown[0]);
+        window.ShowSearch("plus minus zzz");
+        Assert.Empty(window.Shown);
+        window.ShowSearch("a");                                                 // thousands of names: a part is shown
+        Assert.InRange(window.Shown.Count, 100, 400);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void SpecialCharacters_InsertAtTheCaret()
     {
         var (w, doc) = Open("ab\n", name: "a.txt");

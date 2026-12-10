@@ -42,7 +42,13 @@ public sealed class ByteBuffer
 
     public bool CanRedo => _redo.Count > 0;
 
-    public void MarkSaved() => _savedId = CurrentId;
+    /// <summary>The bytes as they are now, for <see cref="MarkSaved(long)"/> once they have been written.</summary>
+    public long State => CurrentId;
+
+    public void MarkSaved() => MarkSaved(CurrentId);
+
+    /// <summary>Marks the bytes of <paramref name="state"/> as the file's: edits made since stay unsaved.</summary>
+    public void MarkSaved(long state) => _savedId = state;
 
     /// <summary>
     /// Replaces <paramref name="removeLength"/> bytes at <paramref name="offset"/> with <paramref name="insert"/>.

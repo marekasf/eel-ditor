@@ -73,17 +73,33 @@ public partial class MainWindow
         return doc;
     }
 
+    /// <summary>Files being read, so a file asked for again meanwhile (by the user, by the session) is read once.</summary>
+    private readonly Dictionary<string, Task<EditorDocument?>> _reading = new(FolderFiles.PathComparer);
+
     public async Task<EditorDocument?> OpenFileAsync(string path, TextEncoding? encoding = null, bool activate = true)
     {
         string full;
         try { full = Path.GetFullPath(path); }
         catch (Exception) { return null; }
 
-        if (_files.FindByPath(full) is { } existing)
+        var doc = _files.FindByPath(full);
+        if (doc is null)
         {
-            if (activate) Activate(existing);
-            return existing;
+            var reading = _reading.GetValueOrDefault(full) ?? (_reading[full] = ReadFileAsync(full, encoding));
+            try { doc = await reading; }
+            finally { if (_reading.GetValueOrDefault(full) == reading) _reading.Remove(full); }
         }
+        if (doc is not null && activate) Activate(doc);
+        return doc;
+    }
+
+    /// <summary>The document to show for <paramref name="doc"/>: itself while it is open, else its file opened again (none for an untitled one).</summary>
+    private async Task<EditorDocument?> StillOpenAsync(EditorDocument doc) =>
+        !doc.IsClosed ? doc : doc.FilePath is { } path ? await OpenFileAsync(path, activate: false) : null;
+
+    /// <summary>Reads a file into a new document of the open files.</summary>
+    private async Task<EditorDocument?> ReadFileAsync(string full, TextEncoding? encoding)
+    {
         if (!File.Exists(full))
         {
             await Dialogs.Info(this, AppInfo.Name, Loc.T("Error.FileNotFound", full));
@@ -94,6 +110,7 @@ public partial class MainWindow
         bool large = size > (long)_settings.LargeFileThresholdMb * 1024 * 1024;
         if (large)
         {
+            _largeReads++;
             LoadingText.Text = Loc.T("Status.Loading", Path.GetFileName(full), (size / (1024.0 * 1024)).ToString("N1"));
             LoadingText.IsVisible = true;
         }
@@ -117,7 +134,7 @@ public partial class MainWindow
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            LoadingText.IsVisible = false;
+            EndLargeRead(large);
             await Dialogs.Info(this, AppInfo.Name, Loc.T("Error.Open", full, ex.Message));
             return null;
         }
@@ -132,7 +149,7 @@ public partial class MainWindow
         textDocument.SetOwnerThread(Thread.CurrentThread);
         textDocument.UndoStack.ClearAll();
         textDocument.FileName = full;
-        LoadingText.IsVisible = false;
+        EndLargeRead(large);
 
         var info = new FileInfo(full);
         var doc = new EditorDocument(textDocument, full)
@@ -155,9 +172,16 @@ public partial class MainWindow
         _backups?.Track(doc);
         _monitor.Watch(full);
         AddRecent(full);
-        if (activate) Activate(doc);
         RequestGitRefresh(doc);
         return doc;
+    }
+
+    /// <summary>Large files being read: "Loading…" stays while any of them is.</summary>
+    private int _largeReads;
+
+    private void EndLargeRead(bool large)
+    {
+        if (large && --_largeReads == 0) LoadingText.IsVisible = false;
     }
 
     private void AddRecent(string path)
@@ -173,13 +197,25 @@ public partial class MainWindow
     {
         if (doc.FilePath is null) return;
         if (!File.Exists(doc.FilePath)) { doc.DiskState = DiskState.Deleted; return; }
+        // Edited while the file was being read: the edits stay, and the bar offers to reload or compare.
+        var before = doc.State;
+        bool EditedMeanwhile(string hash)
+        {
+            if (doc.State == before) return false;
+            doc.LastKnownHash = hash;
+            doc.DiskState = DiskState.ChangedOnDisk;
+            if (ReferenceEquals(doc, _active)) UpdateInfoBar();
+            return true;
+        }
         if (doc.Bytes is { } buffer)
         {
             try
             {
                 var bytes = await File.ReadAllBytesAsync(doc.FilePath);
+                string bytesHash = Convert.ToHexString(SHA1.HashData(bytes));
+                if (EditedMeanwhile(bytesHash)) return;
                 buffer.Reload(bytes);
-                doc.LastKnownHash = Convert.ToHexString(SHA1.HashData(bytes));
+                doc.LastKnownHash = bytesHash;
                 doc.FileSize = bytes.LongLength;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -211,6 +247,7 @@ public partial class MainWindow
             SetStatusMessage(Loc.T("Error.Open", doc.FilePath, ex.Message));
             return;
         }
+        if (EditedMeanwhile(hash)) return;
 
         int caret = ReferenceEquals(doc, _active) ? Editor.CaretOffset : doc.CaretOffset;
         double scroll = ReferenceEquals(doc, _active) ? Editor.VerticalOffset : doc.VerticalOffset;
@@ -239,6 +276,9 @@ public partial class MainWindow
         RequestGitRefresh(doc);
     }
 
+    /// <summary>Why a file could not be written, in the user's language where the program knows the reason.</summary>
+    private static string SaveErrorText(Exception ex) => ex is ReadOnlyFileException ? Loc.T("Error.ReadOnly") : ex.Message;
+
     private async Task<bool> SaveAsync(EditorDocument doc, bool saveAs = false)
     {
         string? path = doc.FilePath;
@@ -260,12 +300,25 @@ public partial class MainWindow
             path = file?.TryGetLocalPath();
             if (path is null) return false;
         }
+        return await SaveToAsync(doc, path);
+    }
+
+    /// <summary>Writes the document to <paramref name="path"/> (its own file, or another for "Save as").</summary>
+    internal async Task<bool> SaveToAsync(EditorDocument doc, string path)
+    {
+        // A file open in another document: writing over it would leave two documents of one file, as renaming would.
+        if (_files.FindByPath(path) is { } open && !ReferenceEquals(open, doc))
+        {
+            await Dialogs.Info(this, Loc.T("Menu.File.SaveAs"), Loc.T("Panel.FileAlreadyOpen"));
+            return false;
+        }
         if (doc.IsHex) return await SaveBytesAsync(doc, path);
 
         if (!await ConfirmSavingConflictsAsync(doc)) return false;
         var encoding = doc.Encoding;
         string text = doc.Document.Text;
         var saved = doc.Document.CreateSnapshot();
+        var state = doc.State;
         try
         {
             TextFile.Encode(text, encoding);
@@ -281,7 +334,7 @@ public partial class MainWindow
 
         try
         {
-            if (doc.FilePath is not null && !saveAs) _monitor.Unwatch(doc.FilePath);
+            if (doc.FilePath is not null && FolderFiles.PathComparer.Equals(doc.FilePath, Path.GetFullPath(path))) _monitor.Unwatch(doc.FilePath); // its own write
             var bytes = TextFile.Encode(text, encoding);
             doc.LastKnownHash = Convert.ToHexString(SHA1.HashData(bytes));
             doc.LastWriteTimeUtc = await TextFile.SaveAsync(path, text, encoding);
@@ -290,7 +343,7 @@ public partial class MainWindow
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            await Dialogs.Info(this, AppInfo.Name, Loc.T("Error.Save", path, ex.Message));
+            await Dialogs.Info(this, AppInfo.Name, Loc.T("Error.Save", path, SaveErrorText(ex)));
             if (doc.FilePath is not null) _monitor.Watch(doc.FilePath);
             return false;
         }
@@ -304,7 +357,7 @@ public partial class MainWindow
         doc.DiskState = DiskState.Normal;
         doc.BaseText = saved;
         doc.MergeUndo = null;
-        doc.MarkSaved();
+        doc.MarkSaved(state);
         if (renamed)
         {
             AddRecent(doc.FilePath);
@@ -385,7 +438,7 @@ public partial class MainWindow
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            await Dialogs.Info(this, Loc.T(title), Loc.T("Error.Save", path, ex.Message));
+            await Dialogs.Info(this, Loc.T(title), Loc.T("Error.Save", path, SaveErrorText(ex)));
             return;
         }
         if (await OpenFileAsync(path) is not null) Editor.TextArea.Focus();
@@ -484,6 +537,9 @@ public partial class MainWindow
         // Saved or discarded by the user: its backup goes.
         _backups?.Forget(doc);
         doc.PropertyChanged -= OnDocumentPropertyChanged;
+        doc.MarkClosed();
+        // A comparison showing it (the other side of "Compare with an open file") ends with it.
+        if (_diffView is { } diff && (diff.LeftEditor.Document == doc.Document || diff.RightEditor.Document == doc.Document)) CloseDiff();
         if (ReferenceEquals(doc, _secondaryDocument))
         {
             CloseSecondaryPane();
@@ -631,6 +687,8 @@ public partial class MainWindow
 
     private void SaveSession()
     {
+        // Closed while the session was still being read: the files not read yet must not drop out of it.
+        if (!_sessionRestored) return;
         // A window started on a repository keeps the saved session until the user opens a file: files opened only to
         // compare them from the Git tab do not count.
         if (_gitOnlyStartup && _files.Documents.All(doc => doc.FilePath is null || doc.OpenedToCompare)) return;
@@ -662,19 +720,41 @@ public partial class MainWindow
         SettingsStore.SaveSession(session, _sessionDirectory);
     }
 
-    private async Task RestoreSessionAsync()
+    /// <summary>
+    /// Opens the last session's files. The files the user is opening (<paramref name="launchFiles"/>, opened by
+    /// <paramref name="openLaunchFiles"/>) or else the session's active file are read first and shown at once; the other
+    /// files are read after them, while the shown one can be edited.
+    /// </summary>
+    private async Task RestoreSessionAsync(Func<Task> openLaunchFiles, IReadOnlySet<string> launchFiles)
     {
         var session = SettingsStore.LoadSession(_sessionDirectory);
+        bool launching = launchFiles.Count > 0;
         int restored = await RestoreSessionDocumentsAsync(session, async f =>
-        {
-            if (!File.Exists(f.Path)) return null;
-            var enc = f.EncodingCodePage is int cp ? new TextEncoding(cp, false) : null;
-            return await OpenFileAsync(f.Path, enc, activate: false);
-        });
-        var active = session.ActiveBackup is { } id ? _files.Documents.FirstOrDefault(d => d.BackupId == id) : null;
-        active ??= session.ActivePath is not null ? _files.FindByPath(session.ActivePath) : null;
-        Activate(active ?? _files.Documents.FirstOrDefault());
+            {
+                if (!File.Exists(f.Path)) return null;
+                var enc = f.EncodingCodePage is int cp ? new TextEncoding(cp, false) : null;
+                return await OpenFileAsync(f.Path, enc, activate: false);
+            },
+            first: (path, backupId) => launching ? path.Length > 0 && launchFiles.Contains(path) : IsSessionActive(session, path, backupId),
+            afterFirst: async () =>
+            {
+                if (launching) await openLaunchFiles();
+                else if (SessionActive(session) is { } active) Activate(active);
+                if (_active is not null) Editor.Focus();
+            });
+        if (!launching) await openLaunchFiles(); // a repository to show in the Git tab
+        if (_active is null) Activate(SessionActive(session) ?? _files.Documents.FirstOrDefault());
         if (restored > 0) SetStatusMessage(Loc.T("Status.BackupsRestored", restored));
+    }
+
+    private static bool IsSessionActive(Session session, string path, string? backupId) =>
+        session.ActiveBackup is { } id ? backupId == id
+        : session.ActivePath is { } active && string.Equals(path, active, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+
+    private EditorDocument? SessionActive(Session session)
+    {
+        var active = session.ActiveBackup is { } id ? _files.Documents.FirstOrDefault(d => d.BackupId == id) : null;
+        return active ?? (session.ActivePath is not null ? _files.FindByPath(session.ActivePath) : null);
     }
 
     // ---------------------------------------------------------------- encoding / EOL

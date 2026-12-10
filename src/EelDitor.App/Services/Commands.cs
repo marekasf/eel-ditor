@@ -50,12 +50,11 @@ public sealed class KeyMap
     }
 
     /// <summary>
-    /// Returns true if the key was handled (executed or started a chord).
-    /// <paramref name="allow"/> limits which commands may run (e.g. only file and diff commands inside the comparison view).
+    /// Returns true if the key was handled (executed or started a chord of a command that can run).
     /// </summary>
-    public bool Handle(KeyEventArgs e, Func<AppCommand, bool>? allow = null)
+    public bool Handle(KeyEventArgs e)
     {
-        bool Can(AppCommand c) => (allow?.Invoke(c) ?? true) && (c.CanExecute?.Invoke() ?? true);
+        static bool Can(AppCommand c) => c.CanExecute?.Invoke() ?? true;
         if (IsAltGrText(e)) return false;
         if (e.Key is Key.LeftCtrl or Key.RightCtrl or Key.LeftShift or Key.RightShift or Key.LeftAlt or Key.RightAlt
             or Key.LWin or Key.RWin) return false;
@@ -86,7 +85,7 @@ public sealed class KeyMap
 
         foreach (var (steps, cmd) in _bindings)
         {
-            if (steps.Length == 2 && steps[0].Matches(e) && (allow?.Invoke(cmd) ?? true))
+            if (steps.Length == 2 && steps[0].Matches(e) && Can(cmd))
             {
                 _pendingChord = steps[0];
                 ChordStateChanged?.Invoke(steps[0].ToString());

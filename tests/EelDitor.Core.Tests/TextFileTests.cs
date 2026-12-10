@@ -97,6 +97,31 @@ public class TextFileTests
         }
         finally { Directory.Delete(dir, true); }
     }
+
+    [Fact]
+    public async Task SavingOverAReadOnlyFile_SaysSoInAnExceptionTheAppCanTranslate()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "eelditor-tests-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        string path = Path.Combine(dir, "a.txt");
+        try
+        {
+            File.WriteAllText(path, "old");
+            File.SetAttributes(path, FileAttributes.ReadOnly);
+            // Its own type (the app shows its text through Loc), still an UnauthorizedAccessException for the callers;
+            // its message was Polish whatever the user's language.
+            var ex = await Assert.ThrowsAsync<ReadOnlyFileException>(() => TextFile.SaveAsync(path, "new", TextEncoding.Utf8));
+            Assert.IsAssignableFrom<UnauthorizedAccessException>(ex);
+            Assert.Equal(Path.GetFullPath(path), ex.FilePath);
+            Assert.StartsWith("The file is read-only", ex.Message);
+            Assert.Equal("old", File.ReadAllText(path));
+        }
+        finally
+        {
+            File.SetAttributes(path, FileAttributes.Normal);
+            Directory.Delete(dir, true);
+        }
+    }
 }
 
 public class EolTests

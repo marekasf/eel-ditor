@@ -22,7 +22,8 @@ public sealed record CharCategory(string Key, (int From, int To)[] Ranges)
 /// <summary>
 /// Inserting any Unicode character, category by category (arrows, mathematical symbols, Cyrillic, …), never all mixed
 /// together: categories on the left, their characters on the right, recently inserted ones first. A click inserts the
-/// character at the caret and the window stays open; the code (U+2713) or the character itself can be searched.
+/// character at the caret and the window stays open; the code (U+2713), the character itself or its English Unicode
+/// name ("plus minus") can be searched.
 /// </summary>
 public sealed class SpecialCharacters : Window
 {
@@ -111,8 +112,20 @@ public sealed class SpecialCharacters : Window
 
         var left = new DockPanel { Margin = new Thickness(0, 0, 8, 0) };
         DockPanel.SetDock(_search, Dock.Top);
-        _search.Margin = new Thickness(0, 0, 0, 6);
+        _search.Margin = new Thickness(0, 0, 0, 2);
+        ToolTip.SetTip(_search, Loc.T("CharMap.EnglishOnly"));
         left.Children.Add(_search);
+        // Said where it is read, not only in the box's empty text: the names are Unicode's, in English.
+        var englishOnly = new TextBlock
+        {
+            Text = Loc.T("CharMap.EnglishOnly"),
+            FontSize = 11,
+            TextWrapping = TextWrapping.Wrap,
+            MaxWidth = 200,
+            Margin = new Thickness(2, 0, 0, 6),
+        }.Res(TextBlock.ForegroundProperty, "DimTextBrush");
+        DockPanel.SetDock(englishOnly, Dock.Top);
+        left.Children.Add(englishOnly);
         left.Children.Add(_categories);
 
         var body = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), RowDefinitions = new RowDefinitions("*,Auto"), Margin = new Thickness(10) };
@@ -138,21 +151,90 @@ public sealed class SpecialCharacters : Window
         Fill(index == 0 ? _recent : Categories[index - 1].Characters());
 
     /// <summary>
-    /// A search: a code (<c>2713</c>, <c>U+2713</c>) shows that character, typed characters show themselves.
+    /// A search: a code (<c>2713</c>, <c>U+2713</c>) shows that character, typed characters show themselves, and words
+    /// find the characters whose English Unicode name has words starting with each of them ("plus minus" → ±).
     /// </summary>
     internal void ShowSearch(string query)
     {
         query = query.Trim();
         var found = new List<string>();
+        void Add(string c) { if (!found.Contains(c)) found.Add(c); }
         string hex = query.StartsWith("U+", StringComparison.OrdinalIgnoreCase) ? query[2..] : query;
         if (hex.Length is >= 2 and <= 6 && int.TryParse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int code)
             && Rune.IsValid(code) && IsShown(new Rune(code)))
-            found.Add(char.ConvertFromUtf32(code));
+            Add(char.ConvertFromUtf32(code));
         else foreach (var rune in query.EnumerateRunes())
-            if (!char.IsAsciiLetterOrDigit((char)Math.Min(rune.Value, 0x7F)) && rune.Value > ' ' && IsShown(rune) && !found.Contains(rune.ToString()))
-                found.Add(rune.ToString());
+            if (!char.IsAsciiLetterOrDigit((char)Math.Min(rune.Value, 0x7F)) && rune.Value > ' ' && rune.Value != '-' && IsShown(rune))
+                Add(rune.ToString());
+        foreach (int match in FindByName(query))
+        {
+            if (found.Count >= MaxFound) break;
+            Add(char.ConvertFromUtf32(match));
+        }
         _categories.SelectedIndex = -1;
         Fill(found);
+    }
+
+    /// <summary>More would take long to show and nobody reads them: a longer query narrows the list.</summary>
+    private const int MaxFound = 400;
+
+    private static readonly Lazy<(int Code, string[] Words)[]> Names = new(LoadNames);
+
+    /// <summary>The names in Assets/unicode-names.txt (made by tools/make_unicode_names.py), split into words.</summary>
+    private static (int Code, string[] Words)[] LoadNames()
+    {
+        using var stream = typeof(SpecialCharacters).Assembly.GetManifestResourceStream("EelDitor.App.Assets.unicode-names.txt");
+        if (stream is null) return [];
+        using var reader = new StreamReader(stream, Encoding.UTF8);
+        var names = new List<(int, string[])>();
+        while (reader.ReadLine() is { } line)
+        {
+            int tab = line.IndexOf('\t');
+            if (line.StartsWith('#') || tab < 0) continue;
+            names.Add((int.Parse(line.AsSpan(0, tab), NumberStyles.HexNumber, CultureInfo.InvariantCulture), NameWords(line[(tab + 1)..])));
+        }
+        return [.. names];
+    }
+
+    private static string[] NameWords(string text) =>
+        text.ToLowerInvariant().Split([' ', '-'], StringSplitOptions.RemoveEmptyEntries);
+
+    /// <summary>
+    /// The characters whose name has, for every word of the query, a word starting with it (in any order): short names
+    /// first ("plus" gives + before ⊕, "arrow right" → before longer arrows), then those with more whole words.
+    /// </summary>
+    internal static IEnumerable<int> FindByName(string query)
+    {
+        var words = NameWords(query).Where(w => w.Any(char.IsAsciiLetter)).ToArray();
+        if (words.Length == 0) return [];
+        return Names.Value
+            .Select(n => (n.Code, n.Words, Whole: Matches(words, n.Words)))
+            .Where(n => n.Whole >= 0 && IsShown(new Rune(n.Code)))
+            .OrderBy(n => n.Words.Length)
+            .ThenByDescending(n => n.Whole)
+            .ThenBy(n => n.Code)
+            .Select(n => n.Code);
+    }
+
+    /// <summary>-1 when a query word starts no word of the name; otherwise how many query words are whole words of it.</summary>
+    private static int Matches(string[] query, string[] name)
+    {
+        int whole = 0;
+        var used = new bool[name.Length];
+        foreach (string q in query)
+        {
+            int at = Array.FindIndex(name, i => i == q);
+            while (at >= 0 && used[at]) at = Array.FindIndex(name, at + 1, i => i == q);
+            if (at >= 0) whole++;
+            else
+            {
+                for (int i = 0; i < name.Length && at < 0; i++)
+                    if (!used[i] && name[i].StartsWith(q, StringComparison.Ordinal)) at = i;
+                if (at < 0) return -1;
+            }
+            used[at] = true;
+        }
+        return whole;
     }
 
     private void Fill(IEnumerable<string> characters)

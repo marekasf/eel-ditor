@@ -28,9 +28,12 @@ public partial class MainWindow
 
     /// <summary>
     /// Opens the previous session's documents with their backups (and any backups left by a window that crashed);
-    /// returns how many documents came back with unsaved work.
+    /// returns how many documents came back with unsaved work. The documents <paramref name="first"/> picks (by path
+    /// and backup id) are opened before the others and <paramref name="afterFirst"/> runs then, so the file the user is
+    /// waiting for can be shown and edited while the rest is read; the documents keep the session's order.
     /// </summary>
-    private async Task<int> RestoreSessionDocumentsAsync(Session session, Func<SessionFile, Task<EditorDocument?>> openFile)
+    private async Task<int> RestoreSessionDocumentsAsync(Session session, Func<SessionFile, Task<EditorDocument?>> openFile,
+        Func<string, string?, bool>? first = null, Func<Task>? afterFirst = null)
     {
         List<Backup> claimable = [];
         // Reading (and decrypting) happens in the background, but only when there is something to read: without
@@ -42,48 +45,75 @@ public partial class MainWindow
         }
         var byId = claimable.ToDictionary(b => b.Header.Id);
         var restored = new List<EditorDocument>();
-
-        // In the session's order: files with their unsaved changes, untitled documents, files gone from the disk.
-        foreach (var entry in session.Files)
-        {
-            Backup? backup = entry.Backup is { } id && byId.Remove(id, out var found) ? found : null;
-            EditorDocument? doc;
-            if (entry.Path.Length == 0)
-            {
-                if (backup is null) continue;
-                doc = RestoreUntitled(backup);
-            }
-            else if (backup is not null && !File.Exists(entry.Path))
-            {
-                doc = RestoreMissingFile(backup, entry.Path);
-            }
-            else
-            {
-                doc = await openFile(entry);
-                if (doc is null) continue;
-                if (backup is not null) doc = ApplyBackup(doc, backup);
-            }
-            ApplySessionEntry(doc, entry);
-            if (backup is not null) restored.Add(doc);
-        }
+        var restoredAt = new SortedDictionary<int, EditorDocument>();
 
         // Backups the session does not list (a crash before the session was written, another window's backups).
-        foreach (var backup in byId.Values.OrderBy(b => b.Header.SavedUtc))
+        var listed = session.Files.Select(f => f.Backup).OfType<string>().ToHashSet();
+        var unlisted = byId.Values.Where(b => !listed.Contains(b.Header.Id)).OrderBy(b => b.Header.SavedUtc).ToList();
+        foreach (var b in unlisted) byId.Remove(b.Header.Id);
+        bool IsFirst(SessionFile f) => first?.Invoke(f.Path, f.Backup) == true;
+        bool IsFirstBackup(Backup b) => first?.Invoke(b.Header.Path ?? "", b.Header.Id) == true;
+
+        // In the session's order: files with their unsaved changes, untitled documents, files gone from the disk.
+        async Task RestoreEntries(bool firstOnes)
         {
-            EditorDocument? doc = null;
-            if (backup.Header.Path is { } path)
+            for (int index = 0; index < session.Files.Count; index++)
             {
-                if (_files.FindByPath(path) is { } open) doc = ApplyBackup(open, backup);
-                else if (File.Exists(path))
+                var entry = session.Files[index];
+                if (IsFirst(entry) != firstOnes) continue;
+                Backup? backup = entry.Backup is { } id && byId.Remove(id, out var found) ? found : null;
+                EditorDocument? doc;
+                if (entry.Path.Length == 0)
                 {
-                    var enc = backup.Header.MetadataDirty || backup.Header.Encoding.IsUnicode ? null : backup.Header.Encoding;
-                    if (await OpenFileAsync(path, enc, activate: false) is { } opened) doc = ApplyBackup(opened, backup);
+                    if (backup is null) continue;
+                    doc = RestoreUntitled(backup);
                 }
-                else doc = RestoreMissingFile(backup, path);
+                else if (backup is not null && !File.Exists(entry.Path))
+                {
+                    doc = RestoreMissingFile(backup, entry.Path);
+                }
+                else
+                {
+                    doc = await openFile(entry);
+                    if (doc is null) continue;
+                    if (backup is not null) doc = ApplyBackup(doc, backup);
+                }
+                ApplySessionEntry(doc, entry);
+                restoredAt.TryAdd(index, doc);
+                if (backup is not null) restored.Add(doc);
             }
-            doc ??= RestoreUntitled(backup);
-            doc.CaretOffset = backup.Header.CaretOffset;
-            restored.Add(doc);
+        }
+
+        async Task RestoreUnlisted(bool firstOnes)
+        {
+            foreach (var backup in unlisted.Where(b => IsFirstBackup(b) == firstOnes))
+            {
+                EditorDocument? doc = null;
+                if (backup.Header.Path is { } path)
+                {
+                    if (_files.FindByPath(path) is { } open) doc = ApplyBackup(open, backup);
+                    else if (File.Exists(path))
+                    {
+                        var enc = backup.Header.MetadataDirty || backup.Header.Encoding.IsUnicode ? null : backup.Header.Encoding;
+                        if (await OpenFileAsync(path, enc, activate: false) is { } opened) doc = ApplyBackup(opened, backup);
+                    }
+                    else doc = RestoreMissingFile(backup, path);
+                }
+                doc ??= RestoreUntitled(backup);
+                doc.CaretOffset = backup.Header.CaretOffset;
+                restored.Add(doc);
+            }
+        }
+
+        // What the user waits for comes back whole (with its backups) before it is shown; the rest follows.
+        await RestoreEntries(firstOnes: true);
+        await RestoreUnlisted(firstOnes: true);
+        if (afterFirst is not null) await afterFirst();
+        using (_files.DeferRebuild())
+        {
+            await RestoreEntries(firstOnes: false);
+            _files.Reorder(restoredAt.Values.Distinct().ToList());
+            await RestoreUnlisted(firstOnes: false);
         }
 
         // Rewritten at once under this window's name, so no other window takes them too.
