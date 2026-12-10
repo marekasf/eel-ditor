@@ -247,6 +247,9 @@ public partial class MainWindow
             SetStatusMessage(Loc.T("Error.Open", doc.FilePath, ex.Message));
             return;
         }
+        // A cell being edited is part of the text: it goes into its row before the reload is decided (the edit wrote
+        // into the row at its line number, whatever line that was after the reload).
+        if (ReferenceEquals(doc, _active)) CloseCellEditor();
         if (EditedMeanwhile(hash)) return;
 
         int caret = ReferenceEquals(doc, _active) ? Editor.CaretOffset : doc.CaretOffset;
@@ -593,7 +596,7 @@ public partial class MainWindow
 
     private readonly HashSet<EditorDocument> _checking = [];
 
-    private async Task CheckDiskStateAsync(EditorDocument doc)
+    internal async Task CheckDiskStateAsync(EditorDocument doc)
     {
         if (doc.FilePath is null || !_checking.Add(doc)) return;
         try

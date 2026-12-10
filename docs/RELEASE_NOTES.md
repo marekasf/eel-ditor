@@ -15,6 +15,10 @@
 - **FIXED:** Closing the other file of "Compare with an open file" left the comparison editing a closed document.
 - **FIXED:** "Save as" onto a file open in another document made two documents of one file; it is refused now, as renaming is.
 - **FIXED:** A comparison of a confidential document stayed readable when the document was hidden (after a minute without input or when a call started).
+- **FIXED:** A table cell being edited when its file was reloaded (changed by another program) could write into another row of the reloaded text.
+- **FIXED:** Tab or an arrow at a cell's edge, followed at once by switching documents, opened a cell editor over the other document's text.
+- **FIXED:** A column or row selected in a table shown as text stayed selected after the file was reloaded, at places of the old text.
+- **FIXED:** A paste from Word into a Markdown document could land in another document when the documents were switched while Word was handing the text over.
 - **FIXED:** Saving over a read-only file said so in Polish whatever the language of the program.
 - **FIXED:** "Loading…" disappeared while a second large file was still being read; Ctrl+Shift+E was listed for the files panel too, though it shows the hex view.
 

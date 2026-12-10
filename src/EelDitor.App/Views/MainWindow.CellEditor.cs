@@ -519,7 +519,7 @@ public partial class MainWindow
                     CloseCellEditor();
                     int atOffset = e.Key is Key.Left or Key.Up ? int.MaxValue : 0;
                     if (next is { } target)
-                        Dispatcher.UIThread.Post(() => EditTableCell(target.Line, target.Cell, atOffset), DispatcherPriority.Background);
+                        EditTableCellLater(target.Line, target.Cell, atOffset);
                     else
                     {
                         MoveCaretBelowTable(tableAtCell!);
@@ -842,8 +842,20 @@ public partial class MainWindow
             cell = backwards ? table.Rows[row].Cells.Count - 1 : 0;
         }
         int target = table.FirstLine + row + 1;
-        // After the edit the model and the visual lines are rebuilt: open the next editor once they are.
-        Dispatcher.UIThread.Post(() => EditTableCell(target, cell), DispatcherPriority.Background);
+        EditTableCellLater(target, cell);
+    }
+
+    /// <summary>
+    /// Edits a cell once the model and the visual lines have been rebuilt after the last edit; not when another
+    /// document is shown by then (a key pressed right after Tab), whose line of that number is another text.
+    /// </summary>
+    private void EditTableCellLater(int lineNumber, int cellIndex, int? shownOffset = null)
+    {
+        var document = Editor.Document;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (Editor.Document == document) EditTableCell(lineNumber, cellIndex, shownOffset);
+        }, DispatcherPriority.Background);
     }
 
     /// <summary>Replaces only the part of a line (at <paramref name="offset"/>) that differs between the two texts.</summary>

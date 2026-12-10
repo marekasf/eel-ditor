@@ -146,6 +146,12 @@ test builds away from the running app's folder.
     work that waited for git or the disk uses its file opened again, or nothing. A comparison showing it (the other
     side of "Compare with an open file") ends with it. **Why:** a click on the result of a closed file brought back
     the closed document; edits in it were in no list, no backup and no save.
+  - **Tables:** a cell being edited goes into its row before a reload is decided (it wrote by line number, into
+    whatever line that was after the reload); the next cell's editor after Tab or an arrow opens only if the same
+    document is still shown; a column or row selected in a table shown as text ends when the text changes by anything
+    but a style command on those cells.
+  - **A paste goes where it was asked for**: Word hands its HTML over only when asked, which can take a while; if
+    another document is shown by then, nothing is pasted (the same for the hex view's bytes).
   - **"Save as" onto a file open in another document** is refused, as renaming onto one is (two documents of one file).
   - **A search replaced by a newer one** keeps adding to its own results (each result set has its own file headers),
     never to the newer one's.

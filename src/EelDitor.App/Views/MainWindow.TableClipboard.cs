@@ -103,7 +103,10 @@ public partial class MainWindow
     {
         if (ActiveHex is { } hex)
         {
-            if (Clipboard is { } hexClipboard && await hexClipboard.TryGetTextAsync() is { Length: > 0 } pasted && !hex.Paste(pasted))
+            var buffer = hex.Buffer;
+            // Into the bytes the paste was for, not another file's shown meanwhile.
+            if (Clipboard is { } hexClipboard && await hexClipboard.TryGetTextAsync() is { Length: > 0 } pasted
+                && ReferenceEquals(ActiveHex?.Buffer, buffer) && !hex.Paste(pasted))
                 SetStatusMessage(Loc.T("Hex.NotHex"));
             return;
         }
@@ -125,7 +128,10 @@ public partial class MainWindow
         }
         if (Editor.IsReadOnly) return;
         if (_markdown is null) { await PasteTextAsync(); return; }
+        var document = Editor.Document;
         var (html, text) = await ReadClipboardAsync();
+        // Word hands its HTML over only when asked, which can take a while: the paste goes where it was asked for, or nowhere.
+        if (Editor.Document != document) return;
         await PasteContentAsync(html, text);
     }
 

@@ -769,14 +769,18 @@ public partial class MainWindow
         {
             _tableSelection = new TableSelectionRenderer(this);
             Editor.TextArea.TextView.BackgroundRenderers.Add(_tableSelection);
-            Editor.TextArea.Caret.PositionChanged += (_, _) =>
+            // The selected cells are places in the text as it was: moving the caret, or the text changing by anything
+            // but a style command on those cells (a file reloaded from the disk, another document shown), ends it.
+            void Drop()
             {
                 if (_tableSelection.Ranges.Count > 0 && !_keepingCells)
                 {
                     _tableSelection.Ranges = [];
                     Editor.TextArea.TextView.InvalidateLayer(KnownLayer.Background);
                 }
-            };
+            }
+            Editor.TextArea.Caret.PositionChanged += (_, _) => Drop();
+            Editor.TextChanged += (_, _) => Drop();
         }
         _tableSelection.Ranges = ranges.ToList();
         _tableSelection.Column = column ? col : -1;
