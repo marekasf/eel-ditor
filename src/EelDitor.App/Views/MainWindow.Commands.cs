@@ -93,8 +93,16 @@ public partial class MainWindow
             : Editor.CanUndo || CellEditor?.CanUndo == true);
     }
 
+    /// <summary>
+    /// The main editor cannot be acted on from where the user is: a comparison covers it, or the keyboard is in the
+    /// read-only secondary pane. The commands that edit or move in its text then cannot run (<c>AllowedWhileComparing</c>
+    /// lists those that can: they act on the comparison, or refuse in the pane and say why).
+    /// </summary>
+    private bool MainEditorOutOfReach => _diffView is not null || KeyboardInSecondaryPane;
+
     private void UndoOrRedo(bool redo)
     {
+        if (RefuseInSecondaryPane()) return;
         if (ActiveHex is { } hex)
         {
             if (redo) hex.Redo();
@@ -133,7 +141,7 @@ public partial class MainWindow
         if (!AllowedWhileComparing(id))
         {
             var inner = canExecute;
-            canExecute = () => _diffView is null && (inner?.Invoke() ?? true);
+            canExecute = () => !MainEditorOutOfReach && (inner?.Invoke() ?? true);
         }
         var cmd = new AppCommand
         {
@@ -169,6 +177,14 @@ public partial class MainWindow
         if (_diffView is { } diff)
         {
             diff.ActiveEditor.Copy();
+            return;
+        }
+        // The keyboard in the secondary pane: its selection (in Markdown with its styles closed).
+        if (KeyboardInSecondaryPane && _secondaryEditor is { } pane)
+        {
+            if (_secondaryMarkdown is { } paneView && MarkdownCommands.BalancedSelectionText(pane, paneView) is { } paneText && Clipboard is { } paneClipboard)
+                await paneClipboard.SetTextAsync(paneText);
+            else pane.Copy();
             return;
         }
         if (CellEditor is { } cell)
@@ -348,7 +364,7 @@ public partial class MainWindow
         Add("edit.selectAll", "Menu.Edit.SelectAll", () =>
         {
             if (ActiveHex is { } hex) hex.SelectAll();
-            else (_diffView?.ActiveEditor ?? CellEditor ?? Editor).SelectAll();
+            else (_diffView?.ActiveEditor ?? CellEditor ?? (KeyboardInSecondaryPane ? _secondaryEditor : null) ?? Editor).SelectAll();
         }, ["Ctrl+A"]);
         Add("edit.specialChar", "Menu.Edit.SpecialChar", ShowSpecialCharacters, null, () => !Editor.IsReadOnly && _diffView is null, tooltipKey: "Menu.Edit.SpecialCharTip");
         Add("edit.duplicate", "Menu.Edit.Duplicate", DuplicateLines, ["Ctrl+D"]);

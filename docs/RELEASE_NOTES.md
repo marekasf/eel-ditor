@@ -15,6 +15,7 @@
 - **FIXED:** Closing the other file of "Compare with an open file" left the comparison editing a closed document.
 - **FIXED:** "Save as" onto a file open in another document made two documents of one file; it is refused now, as renaming is.
 - **FIXED:** A comparison of a confidential document stayed readable when the document was hidden (after a minute without input or when a call started).
+- **FIXED:** With the keyboard in the read-only secondary pane, Ctrl+C copied from the main editor and Ctrl+A selected there, and editing keys (duplicate or delete a line, comment, Ctrl+Z) changed the main document out of sight. Copy and select all now act on the pane; the rest are not available there.
 - **FIXED:** A table cell being edited when its file was reloaded (changed by another program) could write into another row of the reloaded text.
 - **FIXED:** Tab or an arrow at a cell's edge, followed at once by switching documents, opened a cell editor over the other document's text.
 - **FIXED:** A column or row selected in a table shown as text stayed selected after the file was reloaded, at places of the old text.

@@ -109,13 +109,16 @@ public partial class MainWindow
         else if ((_secondaryDocument ?? _active) is { } doc) OpenSecondaryPane(doc);
     }
 
+    /// <summary>The keyboard is in the read-only secondary pane: the main editor is out of its reach (see <see cref="MainEditorOutOfReach"/>).</summary>
+    private bool KeyboardInSecondaryPane => _secondaryEditor is { IsKeyboardFocusWithin: true };
+
     /// <summary>
-    /// With the keyboard in the read-only secondary pane, Paste and Cut went to the main editor, out of sight: they
-    /// are refused there, and the status bar says why.
+    /// With the keyboard in the read-only secondary pane, Paste, Cut, Undo and Redo went to the main editor, out of
+    /// sight: they are refused there, and the status bar says why.
     /// </summary>
     private bool RefuseInSecondaryPane()
     {
-        if (_secondaryEditor is not { IsKeyboardFocusWithin: true }) return false;
+        if (!KeyboardInSecondaryPane) return false;
         SetStatusMessage(Loc.T("Pane.ReadOnlyTyping"));
         return true;
     }
@@ -156,6 +159,9 @@ public partial class MainWindow
                 if (e.Key is Key.Back or Key.Delete or Key.Enter && !ctrl || ctrl && e.Key is Key.V or Key.X)
                     SetStatusMessage(Loc.T("Pane.ReadOnlyTyping"));
             }, RoutingStrategies.Tunnel, handledEventsToo: true);
+            // Which commands can run depends on where the keyboard is (MainEditorOutOfReach).
+            editor.TextArea.GotFocus += (_, _) => RefreshCommandStates();
+            editor.TextArea.LostFocus += (_, _) => RefreshCommandStates();
             var header = _secondaryHeader = new DocumentPaneHeader();
             header.ShowReadOnlyIndicator();
             header.CloseButton.Click += (_, _) => CloseSecondaryPane();

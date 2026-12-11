@@ -637,6 +637,9 @@ diff-friendly mode.
   document") act on its editor. When the comparison shows **another file** than the active document (a file of a
   commit from the git log, a deleted file), the commands about "the file" (reload, hex view, compare with disk) are
   disabled too. **Why:** "Trim trailing whitespace", Alt+Q or "Replace all" changed a file the user did not see.
+  **The same rule holds with the keyboard in the read-only secondary pane** (`MainEditorOutOfReach`): copy and select
+  all act on the pane, cut, paste, undo and redo are refused there with a word why, the editing commands cannot run.
+  **Why:** in the pane Ctrl+C copied the main editor's line, Ctrl+D, Ctrl+Q and Ctrl+Z changed the main document.
 - **Lines are matched as WinMerge and git do**, after the plain line diff (DiffPlex, Myers): inside a changed block
   (lines deleted and others inserted in one place) the lines are paired by similarity, in order (character-pair Dice
   coefficient, indentation and case left out, ≥ 0.5; the pairing with the most similarity overall). A line with no

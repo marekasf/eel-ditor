@@ -843,8 +843,10 @@ public partial class MainWindow : Window
     private bool _altShortcutUsed;
 
     /// <summary>
-    /// A comparison covers the main editor: the commands that edit or move in its text would act on a document the
-    /// user does not see. Those that know the comparison (undo, the clipboard, the find bar) act on its editor.
+    /// The commands that can run while the main editor is out of reach (<c>MainEditorOutOfReach</c>: a comparison over
+    /// it, the keyboard in the secondary pane); the others edit or move in its text, which the user is not at. Those
+    /// listed know the comparison (undo, the clipboard, the find bar act on its editor) or the pane (copy and select
+    /// all act on it; cut, paste, undo refuse there and say why).
     /// </summary>
     private static bool AllowedWhileComparing(string id) =>
         id is "edit.undo" or "edit.redo" or "edit.copy" or "edit.cut" or "edit.paste" or "edit.pastePlain" or "edit.selectAll" ||
