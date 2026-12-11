@@ -704,8 +704,8 @@ public partial class MainWindow
         }
         var session = new Session
         {
-            ActivePath = _active?.FilePath,
-            ActiveBackup = _active is { IsUntitled: true } ? _active.BackupId : null,
+            ActivePath = (_active ?? _documentBeforeDiff)?.FilePath,
+            ActiveBackup = (_active ?? _documentBeforeDiff) is { IsUntitled: true } shown ? shown.BackupId : null,
             // Untitled documents are listed while they have a backup (they come back from it).
             Files = _files.Documents.Where(d => d.FilePath is not null || d.BackupId is not null).Select(d => new SessionFile
             {

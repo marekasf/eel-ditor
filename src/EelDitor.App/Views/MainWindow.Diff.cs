@@ -32,15 +32,25 @@ public partial class MainWindow
 
     internal DiffView? CurrentDiffView => _diffView;
 
-    /// <summary>The file the comparison shows (its path; the left side's for two other files).</summary>
-    private string? _diffPath;
+    /// <summary>
+    /// The document that was shown before a comparison of no open document (<see cref="SetActiveDocumentAside"/>);
+    /// it is shown again when the comparison ends.
+    /// </summary>
+    private EditorDocument? _documentBeforeDiff;
 
     /// <summary>
-    /// The comparison shows another file than the active document under it (a file of a commit, a deleted file): the
-    /// commands that act on the active file (reload, hex view, compare with disk) would act on a file not in sight.
+    /// Before a comparison of no open document (a file of a commit from the git log, a file deleted from the work tree):
+    /// no document is active under it, so nothing (a command, the file's header, "with disk") is about a document not in
+    /// sight. The document shown until now comes back when the comparison ends.
     /// </summary>
-    private bool ComparesAnotherFile => _diffView is not null
-        && !FolderFiles.PathComparer.Equals(_diffPath is null ? null : System.IO.Path.GetFullPath(_diffPath), _active?.FilePath);
+    internal void SetActiveDocumentAside()
+    {
+        var shown = _active ?? _documentBeforeDiff;
+        _documentBeforeDiff = null; // the comparison this one replaces does not bring it back first
+        CloseDiff();
+        Activate(null);
+        _documentBeforeDiff = shown;
+    }
     private DiffLinePanel? _diffLinePanel;
 
     /// <summary>
@@ -114,7 +124,6 @@ public partial class MainWindow
         // The map follows the comparison and marks its changed lines.
         view.CurrentLineChanged += () => _documentMap?.RefreshChanges();
         _diffView = view;
-        _diffPath = path;
         _diskComparison = onDisk;
         view.CurrentLineChanged += RefreshToolbarStates;
         UpdateDocumentHeader();
@@ -169,7 +178,6 @@ public partial class MainWindow
         bool sameDoc = ReferenceEquals(_diffView.RightEditor.Document, Editor.Document);
         EditorHost.Children.Remove(_diffView);
         _diffView = null;
-        _diffPath = null;
         DetachSearchHighlighter();
         _headComparison = null;
         _diskComparison = false;
@@ -186,6 +194,11 @@ public partial class MainWindow
         Editor.TextArea.Caret.BringCaretToView();
         Editor.Focus();
         RefreshCommandStates();
+        if (_documentBeforeDiff is { } back)
+        {
+            _documentBeforeDiff = null;
+            Activate(back.IsClosed ? _files.MostRecentlyUsed().FirstOrDefault() : back);
+        }
     }
 
     private static string DecodeFor(EditorDocument doc, byte[] bytes) =>
@@ -298,8 +311,11 @@ public partial class MainWindow
             // The file may have had another name in the parent (renames are followed by git log --follow).
             before = await GitService.ShowAsync(root, parent, commit.PathAtCommit) ?? [];
         }
-        OpenDiff($"{(parent is null ? "∅" : parent[..8])}: {commit.PathAtCommit}", DecodeFor(doc, before),
-            $"{commit.ShortHash}: {commit.Subject}", new TextDocument(DecodeFor(doc, after)), rightEditable: false, doc.FilePath);
+        // The history stays shown after its file was closed: the comparison is of the file opened again, shown under it.
+        if (await StillOpenAsync(doc) is not { } current) return;
+        Activate(current);
+        OpenDiff($"{(parent is null ? "∅" : parent[..8])}: {commit.PathAtCommit}", DecodeFor(current, before),
+            $"{commit.ShortHash}: {commit.Subject}", new TextDocument(DecodeFor(current, after)), rightEditable: false, current.FilePath);
     }
 
     private async Task CompareCommitWithCurrentAsync(EditorDocument doc, string root, GitCommit commit)

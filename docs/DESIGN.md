@@ -634,9 +634,14 @@ diff-friendly mode.
   move in the main editor's text (Edit, Format, Markdown, CSV, paragraph wrapping, the status bar's line endings and
   encoding) are disabled — in the menu, on the toolbar and for their keys alike, by one rule
   (`AllowedWhileComparing`); those that know the comparison (undo, the clipboard, the find bar, Find's "current
-  document") act on its editor. When the comparison shows **another file** than the active document (a file of a
-  commit from the git log, a deleted file), the commands about "the file" (reload, hex view, compare with disk) are
-  disabled too. **Why:** "Trim trailing whitespace", Alt+Q or "Replace all" changed a file the user did not see.
+  document") act on its editor. **Why:** "Trim trailing whitespace", Alt+Q or "Replace all" changed a file the user did not see.
+- **A comparison is of the active document, or of no document.** A comparison of a file that is not an open document
+  (a file of a commit from the git log, a file deleted from the work tree) sets the shown document aside: no document
+  is active while it is shown (no file selected in Open files, no file header, Save and the file's commands off), and
+  the document comes back, as it was left, when the comparison ends (Ctrl+W, its ✕); a document chosen meanwhile is
+  shown instead. A file's history compares its commits with the file shown under them. **Why:** the document left
+  under such a comparison was the target of whatever acted on "the file" (reload, hex view, compare with disk, its
+  header), each of which needed its own check; with no document there is nothing out of sight to act on.
   **The same rule holds with the keyboard in the read-only secondary pane** (`MainEditorOutOfReach`): copy and select
   all act on the pane, cut, paste, undo and redo are refused there with a word why, the editing commands cannot run.
   **Why:** in the pane Ctrl+C copied the main editor's line, Ctrl+D, Ctrl+Q and Ctrl+Z changed the main document.
@@ -692,7 +697,7 @@ diff-friendly mode.
   not open, so its side is editable and Alt+Right takes a change back from the index), staged = HEAD ↔ index (two
   snapshots: the index is not edited as text). "Diff vs HEAD" is down during either, and "Diff vs version on disk" is
   about that file: **in a git comparison the active document is always the compared file** (opened when it is not, for
-  staged changes too; only a file deleted from the work tree has none, and then "with disk" is off). In a window
+  staged changes too; only a file deleted from the work tree has none, and then no document is active). In a window
   started on a repository (Explorer's "Eel-ditor Git"), files opened only to be compared (`OpenedToCompare`) do not
   make it save its session over the user's; a file the user opens (Open file, Ctrl+O) does, as before.
   **Why:** two read-only snapshots left nothing to do but look, the toolbar did not say what was shown, and "with

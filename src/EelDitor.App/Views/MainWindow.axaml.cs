@@ -453,7 +453,9 @@ public partial class MainWindow : Window
         if (ReferenceEquals(doc, _active)) return;
         if (!_navigating && _active is not null && doc is not null) _history.Visit(_active, doc);
         CloseCellEditor();
-        // The comparison belongs to the document it was opened for; switching files closes it.
+        // The comparison belongs to the document it was opened for; switching files closes it. A document set aside
+        // for a comparison of no document (SetActiveDocumentAside) does not come back: another one is chosen.
+        _documentBeforeDiff = null;
         if (_diffView is not null) CloseDiff();
         if (_active is not null)
         {
@@ -482,7 +484,11 @@ public partial class MainWindow : Window
             Editor.Document = _emptyDocument;
             Editor.IsReadOnly = true;
             UpdateHexView();
+            SyncTreeSelection();
             OnActiveDocumentChangedForSearch();
+            ScanConflicts();
+            UpdateTableTools();
+            UpdateConfidentialCover();
             RefreshCommandStates();
             UpdateTitle();
             UpdateStatus();

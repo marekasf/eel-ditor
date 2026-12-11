@@ -337,11 +337,12 @@ public partial class MainWindow
         // Before "file.reload": the first command that can run takes F5, and while comparing it is this one.
         Add("diff.refresh", "Menu.Compare.Refresh", () => _ = RefreshDiffAsync(), ["F5"], () => _diffView is not null, tooltipKey: "Menu.Compare.RefreshTip");
         Add("file.reload", "Menu.File.Reload", () => { if (_active is not null) _ = ReloadAsync(_active, null); }, ["F5"],
-            () => _active is { FilePath: not null, DiskState: not DiskState.Deleted } && !ComparesAnotherFile);
+            () => _active is { FilePath: not null, DiskState: not DiskState.Deleted });
         Add("file.save", "Menu.File.Save", () => { _cellEditCheckpoint?.Invoke(); if (_active is not null) _ = SaveAsync(_active); }, ["Ctrl+S"], () => _active is not null);
         Add("file.saveAs", "Menu.File.SaveAs", () => { if (_active is not null) _ = SaveAsync(_active, saveAs: true); }, ["F12", "Ctrl+Alt+S"]);
         Add("file.saveAll", "Menu.File.SaveAll", () => { _cellEditCheckpoint?.Invoke(); _ = SaveAllAsync(); }, ["Ctrl+Shift+S"], () => _files.Documents.Any(doc => doc.IsDirty));
-        Add("file.close", "Menu.File.Close", () => { if (_active is not null) CloseByUser(_active); }, ["Ctrl+W", "Ctrl+F4"], () => _active is not null);
+        Add("file.close", "Menu.File.Close", () => { if (_active is not null) CloseByUser(_active); else CloseDiff(); }, ["Ctrl+W", "Ctrl+F4"],
+            () => _active is not null || _diffView is not null);
         Add("file.closeAll", "Menu.File.CloseAll", () => _ = CloseManyAsync(_files.Documents), ["Ctrl+Shift+W"]);
         Add("file.closeOthers", "Menu.File.CloseOthers", () => _ = CloseManyAsync(_files.Documents.Where(d => !ReferenceEquals(d, _active))));
         Add("file.exportPdf", "Export.Pdf", () => _ = ExportAsync(pdf: true), null, () => _active is not null);
@@ -430,7 +431,7 @@ public partial class MainWindow
         {
             if (_active is { } doc)
                 _ = SwitchViewAsync(doc, !doc.IsHex ? EditorDocument.HexSyntax : doc.LooksBinary ? EditorDocument.PlainTextSyntax : null);
-        }, ["Ctrl+Shift+E"], () => _active is { FilePath: not null, DiskState: not DiskState.Deleted } && !ComparesAnotherFile, () => _active?.IsHex == true,
+        }, ["Ctrl+Shift+E"], () => _active is { FilePath: not null, DiskState: not DiskState.Deleted }, () => _active?.IsHex == true,
             tooltipKey: "Menu.View.HexTip");
         Add("view.wrap", "Menu.View.WordWrap", ToggleWordWrap, ["Alt+Z"], () => CanToggleWrap,
             isChecked: () => CanToggleWrap && (_active is { IsLarge: false } && _markdown is not { Csv: not null } ? Editor.WordWrap : _settings.WordWrap), tooltipKey: "Menu.View.WordWrapTip");
@@ -466,7 +467,7 @@ public partial class MainWindow
         {
             if (_diskComparison) CloseDiff();
             else if (_active is { } doc) _ = CompareWithDiskAsync(doc);
-        }, null, () => _diskComparison || _active is { FilePath: not null, DiskState: not DiskState.Deleted } && !ComparesAnotherFile,
+        }, null, () => _diskComparison || _active is { FilePath: not null, DiskState: not DiskState.Deleted },
             () => _diskComparison);
         Add("diff.file", "Menu.Compare.WithFile", () => _ = CompareWithFileAsync(), null, () => _active is not null);
         Add("diff.close", "Menu.Compare.Close", CloseDiff, ["Shift+Escape"], () => _diffView is not null);

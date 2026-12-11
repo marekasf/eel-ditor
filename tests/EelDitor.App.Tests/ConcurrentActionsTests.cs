@@ -166,9 +166,11 @@ public class ConcurrentActionsTests
     public void AComparisonOfAnotherFile_LeavesTheHiddenDocumentAlone()
     {
         var (w, doc, dir) = Open("alpha   \nbeta   \n");
-        // As a file of a commit from the git log: a read-only comparison of another file over the active one.
+        // As a file of a commit from the git log: a read-only comparison of another file, with no document under it.
+        w.SetActiveDocumentAside();
         w.OpenDiff("abc: other.txt", "old\n", "def: commit", new TextDocument("new\n"), false, Path.Combine(dir, "other.txt"));
         Pump(100);
+        Assert.Null(((OpenFilesModel)w.DataContext!).Active);
 
         foreach (var id in new[] { "edit.trimTrailing", "edit.upper", "edit.duplicate", "edit.eolLf", "wrap.reflow", "wrap.joinLines",
                      "csv.repair", "md.bold", "file.reload", "view.hex" })
@@ -179,6 +181,7 @@ public class ConcurrentActionsTests
 
         // Comparing the active document itself: its file commands work.
         w.CloseDiff();
+        Assert.Same(doc, ((OpenFilesModel)w.DataContext!).Active); // back when the comparison ends
         w.OpenDiff("HEAD", "alpha\n", "working", doc.Document, true, doc.FilePath);
         Pump(100);
         Assert.True(w.CommandCanExecute("file.reload"));

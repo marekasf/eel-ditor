@@ -26,6 +26,7 @@ public partial class MainWindow
         byte[] after = file.Status.StartsWith('D') ? [] : await GitService.ShowAsync(root, to.Hash, file.Path) ?? [];
         byte[] before = from is null || file.Status.StartsWith('A') ? [] : await GitService.ShowAsync(root, from, oldPath) ?? [];
         if (request != _gitShowRequest) return; // a later click was read first, or a file was opened meanwhile
+        SetActiveDocumentAside();
         OpenDiff($"{(from is null ? "∅" : Short(from))}: {oldPath}", DecodeRevision(before),
             $"{to.ShortHash}: {to.Subject}", new TextDocument(DecodeRevision(after)), rightEditable: false, Path.Combine(root, file.Path));
         BringToFront();

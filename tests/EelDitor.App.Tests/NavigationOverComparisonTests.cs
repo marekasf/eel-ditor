@@ -54,6 +54,48 @@ public class NavigationOverComparisonTests
     }
 
     [AvaloniaFact]
+    public void AComparisonOfNoOpenDocument_HasNoDocumentUnderIt_AndTheShownOneComesBackAfter()
+    {
+        var (w, doc) = Open("alpha\nbeta\n");
+        var files = (OpenFilesModel)w.DataContext!;
+        w.Editor.Select(6, 4); // "beta"
+        string other = Path.Combine(Path.GetDirectoryName(doc.FilePath)!, "other.txt");
+
+        // A file of a commit from the git log; then another one in its place.
+        w.SetActiveDocumentAside();
+        w.OpenDiff("before", "x\n", "after", new TextDocument("y\n"), rightEditable: false, other);
+        Pump(100);
+        Assert.Null(files.Active);
+        Assert.False(w.DocHeader.IsVisible); // no file name over a comparison of another file
+        Assert.False(w.CommandCanExecute("file.reload"));
+        Assert.False(w.CommandCanExecute("file.save"));
+        w.SetActiveDocumentAside();
+        w.OpenDiff("before", "p\n", "after", new TextDocument("q\n"), rightEditable: false, other);
+        Pump(100);
+        Assert.Null(files.Active);
+
+        // Ctrl+W ends the comparison: the document comes back as it was left.
+        Assert.True(w.CommandCanExecute("file.close"));
+        w.RunCommand("file.close");
+        Pump(100);
+        Assert.Null(w.CurrentDiffView);
+        Assert.Same(doc, files.Active);
+        Assert.Equal("beta", w.Editor.SelectedText);
+        Assert.Contains(doc, files.Documents);
+
+        // Another document chosen meanwhile is shown, not the one set aside.
+        w.SetActiveDocumentAside();
+        w.OpenDiff("before", "x\n", "after", new TextDocument("y\n"), rightEditable: false, other);
+        Pump(100);
+        w.NewDocument();
+        Pump(100);
+        Assert.Null(w.CurrentDiffView);
+        Assert.NotSame(doc, files.Active);
+        Assert.NotNull(files.Active);
+        w.Close();
+    }
+
+    [AvaloniaFact]
     public void TheConflictBar_IsNotAtHandWhileAComparisonCoversItsDocument()
     {
         if (!GitService.IsAvailable) return; // conflict markers are looked for in git repositories

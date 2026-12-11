@@ -706,7 +706,8 @@ public partial class MainWindow
             RefreshCommandStates();
             return;
         }
-        // Deleted from the work tree: nothing to edit on the right.
+        // Deleted from the work tree: nothing to edit on the right, no document of it.
+        SetActiveDocumentAside();
         OpenDiff($"{Loc.T("Git.Index")}: {rel}", DiffView.ReadOnlyDocument(Decode(baseBytes)), false,
             Loc.T("Diff.Working", Path.GetFileName(rel)), DiffView.ReadOnlyDocument(""), false, e.FullPath);
         _headComparison = new(root, rel, null, e.OriginalPath, baseRevision, Right: null);
