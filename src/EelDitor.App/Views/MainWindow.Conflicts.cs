@@ -76,7 +76,8 @@ public partial class MainWindow
         ConflictBarButtons.Children.Clear();
         var d = _active;
         bool gitConflict = d?.GitConflict == true;
-        if (d is null || (_conflicts.Count == 0 && !gitConflict))
+        // The bar is about the text in the editor: a comparison over it (e.g. of the conflict's sides) hides it.
+        if (d is null || _diffView is not null || (_conflicts.Count == 0 && !gitConflict))
         {
             ConflictBar.IsVisible = false;
             return;

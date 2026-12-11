@@ -271,21 +271,30 @@ public partial class MainWindow
     private void SwapSplitEditors()
     {
         if (_active is not { } main || _secondaryDocument is not { } other || _secondaryEditor is not { } secondary) return;
-        var primaryPosition = (Editor.CaretOffset, Editor.HorizontalOffset, Editor.VerticalOffset);
-        var secondaryPosition = (secondary.CaretOffset, secondary.HorizontalOffset, secondary.VerticalOffset);
+        // The caret, the selection (its anchor) and the scrolling of each pane go with its document.
+        static (int Caret, int Anchor, double X, double Y) Position(TextEditor e) =>
+            (e.CaretOffset, e.SelectionLength == 0 ? e.CaretOffset
+                : e.CaretOffset == e.SelectionStart ? e.SelectionStart + e.SelectionLength : e.SelectionStart,
+             e.HorizontalOffset, e.VerticalOffset);
+        var primaryPosition = Position(Editor);
+        var secondaryPosition = Position(secondary);
         if (!ReferenceEquals(main, other))
         {
             Activate(other);
             BindSecondaryDocument(main);
         }
-        void Restore(TextEditor editor, (int Caret, double X, double Y) position)
+        void Restore(TextEditor editor, (int Caret, int Anchor, double X, double Y) position)
         {
-            editor.CaretOffset = Math.Clamp(position.Caret, 0, editor.Document.TextLength);
+            int length = editor.Document.TextLength;
+            int caret = Math.Clamp(position.Caret, 0, length), anchor = Math.Clamp(position.Anchor, 0, length);
+            editor.CaretOffset = caret;
+            if (anchor != caret) editor.TextArea.Selection = AvaloniaEdit.Editing.Selection.Create(editor.TextArea, anchor, caret);
+            else editor.TextArea.ClearSelection();
             editor.SetHorizontalOffset(position.X);
             editor.SetVerticalOffset(position.Y);
         }
         Editor.Focus();
-        Editor.CaretOffset = Math.Clamp(secondaryPosition.CaretOffset, 0, Editor.Document.TextLength);
+        Editor.CaretOffset = Math.Clamp(secondaryPosition.Caret, 0, Editor.Document.TextLength);
         Dispatcher.UIThread.Post(() =>
         {
             if (!ReferenceEquals(_active, other) || !ReferenceEquals(_secondaryDocument, main) || _secondaryEditor != secondary) return;

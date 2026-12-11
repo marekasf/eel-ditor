@@ -595,6 +595,8 @@ public partial class MainWindow
             : hit.FilePath is not null ? await OpenFileAsync(hit.FilePath) : null;
         if (doc is null) return;
         Activate(doc);
+        // The result is shown in the editor: a comparison still over it (of the same document, of another file) ends.
+        CloseDiff();
         SelectHit(Editor, hit);
     }
 

@@ -640,6 +640,8 @@ diff-friendly mode.
   **The same rule holds with the keyboard in the read-only secondary pane** (`MainEditorOutOfReach`): copy and select
   all act on the pane, cut, paste, undo and redo are refused there with a word why, the editing commands cannot run.
   **Why:** in the pane Ctrl+C copied the main editor's line, Ctrl+D, Ctrl+Q and Ctrl+Z changed the main document.
+  **Going to a search result of the active document ends a comparison over it** and selects the result in the editor.
+  **Why:** the result was selected in the hidden editor; nothing seemed to happen.
 - **Lines are matched as WinMerge and git do**, after the plain line diff (DiffPlex, Myers): inside a changed block
   (lines deleted and others inserted in one place) the lines are paired by similarity, in order (character-pair Dice
   coefficient, indentation and case left out, ≥ 0.5; the pairing with the most similarity overall). A line with no
@@ -815,6 +817,9 @@ diff-friendly mode.
   reference, right is what you keep), and the headings say which is which and when the file was saved.
 - **Merge conflicts:** marker blocks highlighted, a bar to move between them and resolve (current / incoming / both),
   then offer `git add`. Git features are disabled outside a repository.
+  **The bar and its commands (F8, accept …) are not at hand while a comparison covers the editor** (e.g. of the
+  conflict's sides): they act at the hidden editor's caret. **Why:** "Accept incoming" under "Compare sides" resolved a
+  conflict the user did not see.
 - `GitService` runs git at below-normal priority, results cached per repository and refreshed after save, on
   activation and when `.git/index`/`HEAD` change.
 
@@ -907,6 +912,7 @@ device-independent pixels along that axis.
 - View → Secondary pane opens a passive, read-only editor. The open-files context menu chooses its document,
   and View → Swap main and secondary panes moves the secondary document into the main editor for editing.
   Two views of one file share its text and undo history, with independent caret and scroll positions.
+  Swapping takes each pane's caret, selection and scrolling with its document (the selection made in the pane was lost).
   Its header says "Read-only" in words (a padlock was not clear); typing, Delete or Paste there puts "This pane is
   read-only. Edit the text in the main editor." on the status bar. Paste and Cut with the keyboard in that pane went
   to the main editor, out of sight; they are refused there.

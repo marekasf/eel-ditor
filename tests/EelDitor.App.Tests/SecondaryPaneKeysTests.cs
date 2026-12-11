@@ -80,4 +80,25 @@ public class SecondaryPaneKeysTests
         Assert.True(w.CommandCanExecute("edit.duplicate"));
         w.Close();
     }
+
+    [AvaloniaFact]
+    public void SwappingThePanes_TakesThePanesSelection_NotAnOldOneOfTheDocument()
+    {
+        var (w, main, shown) = Open();
+        // An old selection of the shown document, from when it was last in the main editor.
+        w.Activate(shown);
+        w.Editor.Select(5, 4); // "line"
+        w.Activate(main);
+        w.SecondaryEditor!.TextArea.Focus();
+        w.SecondaryEditor.Select(0, 4); // "beta"
+        Pump();
+
+        w.RunCommand("view.swapPanes");
+        Pump(300);
+
+        Assert.Same(shown, ((OpenFilesModel)w.DataContext!).Active);
+        Assert.Equal("beta", w.Editor.SelectedText);
+        Assert.Equal(4, w.Editor.CaretOffset);
+        w.Close();
+    }
 }

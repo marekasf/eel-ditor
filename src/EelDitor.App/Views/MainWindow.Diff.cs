@@ -134,6 +134,7 @@ public partial class MainWindow
         FollowDiffInMap(view);
         UpdateConfidentialCover();
         UpdateDiffTools();
+        UpdateConflictBar();
         RefreshCommandStates();
     }
 
@@ -178,6 +179,7 @@ public partial class MainWindow
         DiffLineHost.Child = null;
         UpdateConfidentialCover();
         UpdateDiffTools();
+        UpdateConflictBar();
         Editor.IsVisible = true;
         if (sameDoc) Editor.CaretOffset = Math.Min(caret, Editor.Document.TextLength);
         RestoreSelection();

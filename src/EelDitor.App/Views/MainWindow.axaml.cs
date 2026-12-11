@@ -854,6 +854,7 @@ public partial class MainWindow : Window
           || id.StartsWith("md.", StringComparison.Ordinal)
           || id.StartsWith("csv.", StringComparison.Ordinal)
           || id.StartsWith("wrap.", StringComparison.Ordinal)
+          || id.StartsWith("conflict.", StringComparison.Ordinal)
           || (id.StartsWith("search.", StringComparison.Ordinal) && id is not ("search.find" or "search.replace" or "search.next" or "search.prev"
               or "search.nextSelected" or "search.prevSelected" or "search.findInFiles" or "search.replaceInFiles" or "search.nextResult" or "search.prevResult")));
 
