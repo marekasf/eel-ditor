@@ -122,6 +122,47 @@ public class TextFileTests
             Directory.Delete(dir, true);
         }
     }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+    private static extern bool CreateHardLink(string newName, string existing, IntPtr security);
+
+    [Fact]
+    public async Task SavingAFileWithTwoNames_ChangesItUnderBothNames()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        string dir = Path.Combine(Path.GetTempPath(), "eelditor-tests-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            string first = Path.Combine(dir, "a.txt"), second = Path.Combine(dir, "b.txt");
+            File.WriteAllText(first, "old");
+            Assert.True(CreateHardLink(second, first, IntPtr.Zero));
+            await TextFile.SaveAsync(second, "new", TextEncoding.Utf8);
+            Assert.Equal("new", File.ReadAllText(first)); // was "old": the save gave b.txt a file of its own
+            Assert.Equal("new", File.ReadAllText(second));
+            Assert.Equal(2, Directory.GetFiles(dir).Length);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public async Task SavingThroughASymbolicLink_KeepsTheLink()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "eelditor-tests-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            string target = Path.Combine(dir, "real.txt"), link = Path.Combine(dir, "link.txt");
+            File.WriteAllText(target, "old");
+            try { File.CreateSymbolicLink(link, target); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return; } // needs developer mode or admin
+            await TextFile.SaveAsync(link, "new", TextEncoding.Utf8);
+            Assert.Equal("new", File.ReadAllText(target));
+            Assert.NotNull(new FileInfo(link).LinkTarget);
+            Assert.Equal(2, Directory.GetFiles(dir).Length);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
 }
 
 public class EolTests

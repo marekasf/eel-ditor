@@ -132,6 +132,49 @@ public class UserScenarioTests
     }
 
     [AvaloniaFact]
+    public async Task ASaveThatFailed_DoesNotTakeTheSameTextWrittenAgainForAChange()
+    {
+        var (w, doc, path) = Open("text\n");
+        doc.Document.Insert(0, "more ");
+        using (new DialogAnswerer())
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.False(Save(w, doc));
+        // Another program writes the file again with the same text (a checkout, a sync).
+        File.WriteAllText(path, "text\n");
+        File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(1));
+        await w.CheckDiskStateAsync(doc);
+        Assert.Equal(DiskState.Normal, doc.DiskState); // was ChangedOnDisk: the failed save had taken the unsaved text for the disk's
+        Assert.True(doc.IsDirty);
+        w.Close();
+    }
+
+    [AvaloniaFact]
+    public void ARegexThatTakesTooLong_IsReportedInTheBar_AndChangesNothing()
+    {
+        string text = new string('x', 40) + "\n";
+        var (w, doc, _) = Open(text);
+        w.Editor.CaretOffset = 0;
+        Press(w, Avalonia.Input.Key.H, Avalonia.Input.RawInputModifiers.Control);
+        var bar = w.FindBarControl!;
+        Press(w, Avalonia.Input.Key.E, Avalonia.Input.RawInputModifiers.Alt);
+        Assert.Equal(EelDitor.Core.Search.SearchMode.Regex, bar.Options.Mode);
+        bar.FindText = "(x+x+)+y";
+        bar.ReplaceText = "z";
+        Press(w, Avalonia.Input.Key.A, Avalonia.Input.RawInputModifiers.Alt); // threw out of the command: the app's "unexpected error"
+        Dispatcher.UIThread.RunJobs();
+        Assert.Contains(bar.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == Loc.T("Find.Timeout"));
+        Assert.Equal(text, doc.Document.Text);
+        w.Close();
+    }
+
+    private static void Press(MainWindow w, Avalonia.Input.Key key, Avalonia.Input.RawInputModifiers modifiers)
+    {
+        Avalonia.Headless.HeadlessWindowExtensions.KeyPress(w, key, modifiers, Avalonia.Input.PhysicalKey.None, null);
+        Avalonia.Headless.HeadlessWindowExtensions.KeyRelease(w, key, modifiers, Avalonia.Input.PhysicalKey.None, null);
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    [AvaloniaFact]
     public void ABomAndMixedLineEndings_AreKeptBySave()
     {
         byte[] bom = [0xEF, 0xBB, 0xBF];

@@ -6,6 +6,10 @@
 - **CHANGED:** A file opened from Explorer is shown at once, before the other files of the last session are read; they come while it can already be edited. The whole session is also read several times faster.
 - **CHANGED:** A Visual Studio project's files outside its folder keep their subfolders under one node ("..\Common" with its folders below), instead of a flat row of "..\Common\Text\Lines"-like entries.
 - **CHANGED:** A comparison of a file that is not open (a file of a commit in the git log, a file deleted from the work tree) no longer lies over the document shown before: no document is active while it is shown, and that document comes back when the comparison is closed (Ctrl+W also closes it).
+- **FIXED:** In regular expressions, `$` did not match at the ends of lines of a Windows (CRLF) file, and `.` took the line break's "\r": `;$` found nothing, and replacing `$` or `^(.*)` split the line breaks. Lines end at "\r\n", "\n" or "\r" now.
+- **FIXED:** Saving a file with two names (a hard link) changed it under the saved name only; a file opened through a symbolic link was replaced by a plain file. Both keep their links now.
+- **FIXED:** A regular expression that took too long in "Replace all" or "Find all" showed the "unexpected error" window; the bar or the Find window says it took too long now.
+- **FIXED:** After a save that failed (a locked file), the same text written to the file by another program was announced as a change on disk.
 - **FIXED:** Saving a file that another program had just changed, before Eel-ditor noticed the change, wrote over it without a word; it asks first now, and Cancel shows the "changed on disk" bar (reload, compare, merge).
 - **FIXED:** Text typed while a file was being saved was marked saved though it was not in the file; closing the file then lost it without a question.
 - **FIXED:** Text typed while a file was being reloaded (a large one, changed by another program) was replaced; it is kept now, and the bar offers to reload or compare.

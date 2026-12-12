@@ -251,9 +251,28 @@ public static class TextFile
             return File.GetLastWriteTimeUtc(fullPath);
         }
 
+        // A link stays a link: the file it points to gets the new text, with the same atomic replace.
+        string given = fullPath;
+        if (File.ResolveLinkTarget(fullPath, returnFinalTarget: true) is { Exists: true } target)
+        {
+            fullPath = target.FullName;
+            dir = Path.GetDirectoryName(fullPath)!;
+        }
+
         var attributes = File.GetAttributes(fullPath);
         if (attributes.HasFlag(FileAttributes.ReadOnly))
             throw new ReadOnlyFileException(fullPath);
+
+        // A replace gives the name a new file; the file's other hard links would keep the old text.
+        if (HardLinkCount(fullPath) > 1)
+        {
+            await using (var fs = new FileStream(fullPath, FileMode.Truncate, FileAccess.Write, FileShare.Read, 1 << 16, FileOptions.Asynchronous))
+            {
+                await fs.WriteAsync(bytes, ct).ConfigureAwait(false);
+                await Task.Run(() => fs.Flush(flushToDisk: true), ct).ConfigureAwait(false);
+            }
+            return File.GetLastWriteTimeUtc(given);
+        }
 
         string temp = Path.Combine(dir, "." + Path.GetFileName(fullPath) + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp");
         try
@@ -281,6 +300,29 @@ public static class TextFile
         {
             if (File.Exists(temp)) { try { File.Delete(temp); } catch (IOException) { } }
         }
-        return File.GetLastWriteTimeUtc(fullPath);
+        return File.GetLastWriteTimeUtc(given);
     }
+
+    /// <summary>The number of names the file has (1 where it cannot be told).</summary>
+    private static int HardLinkCount(string path)
+    {
+        if (!OperatingSystem.IsWindows()) return 1;
+        try
+        {
+            using var handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            return GetFileInformationByHandle(handle, out var info) ? (int)info.NumberOfLinks : 1;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return 1; }
+    }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, Pack = 4)] // FILETIME is two DWORDs
+    private struct ByHandleFileInformation
+    {
+        public uint FileAttributes;
+        public long CreationTime, LastAccessTime, LastWriteTime;
+        public uint VolumeSerialNumber, FileSizeHigh, FileSizeLow, NumberOfLinks, FileIndexHigh, FileIndexLow;
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetFileInformationByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle file, out ByHandleFileInformation info);
 }

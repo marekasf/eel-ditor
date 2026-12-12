@@ -212,6 +212,7 @@ public partial class MainWindow
     {
         var buffer = doc.Bytes!;
         EditorDocument.SavedState state;
+        string? knownHash = doc.LastKnownHash;
         try
         {
             if (doc.FilePath is not null) _monitor.Unwatch(doc.FilePath);
@@ -224,6 +225,7 @@ public partial class MainWindow
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            doc.LastKnownHash = knownHash; // the disk still holds what it held
             await Dialogs.Info(this, AppInfo.Name, Loc.T("Error.Save", path, SaveErrorText(ex)));
             if (doc.FilePath is not null) _monitor.Watch(doc.FilePath);
             return false;

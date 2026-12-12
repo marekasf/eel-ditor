@@ -92,7 +92,13 @@ test builds away from the running app's folder.
   the same conversion (`HtmlToMarkdown.TableCells`); the regex reader it replaced wrote `**Hello **world`.
 - **Atomic save** via a temp file and replace, keeping attributes. The temp file is flushed to the disk itself
   (`Flush(true)`) before the replace, and so are the settings and the session: with only the system cache flushed,
-  a power cut just after the replace can leave an empty file in place of both versions.
+  a power cut just after the replace can leave an empty file in place of both versions. A symbolic link is followed
+  and its target replaced (the link stays a link); a file with several hard links is written in place, because a
+  replace gives the saved name a new file and the other names would keep the old text.
+- **Regex lines are the editor's lines.** .NET's multiline `^`, `$` and `.` know only "\n"; in a CRLF file `$`
+  stood between "\r" and "\n" (`;$` found nothing, `$` → `!` split the line breaks) and `.` took the "\r". The
+  pattern is rewritten (`SearchOptions.WithEditorLines`) so that lines end at "\r\n", "\n" or "\r", as Notepad++
+  does; escapes and character classes are left alone, and `(?s)` keeps the dot matching everything.
 - **Unsaved work is never lost (Notepad++ style backups).** Every document with unsaved work (changes to a file, or
   an untitled document with text) has a backup, written 10 s after typing stops and at the latest 30 s after the
   first unsaved change (documents over 4 M characters: 60 s / 2 min), also when the window loses the focus. The

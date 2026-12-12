@@ -245,15 +245,19 @@ public partial class MainWindow
         if (!CanReplaceInSearchEditor || _findBar is null || _findBar.FindText.Length == 0) return;
         var options = _findBar.Options;
         try { options.ToRegex(); } catch (ArgumentException) { return; }
-        int count = _findBar.Scope switch
+        try
         {
-            SearchScope.OpenDocuments => _files.Documents.Sum(d => ReplaceAllIn(d, options, _findBar.ReplaceText, inSelection: false)),
-            SearchScope.Selection => ReplaceInRange(options, _findBar.ReplaceText),
-            _ when _diffView is not null => ReplaceInRange(options, _findBar.ReplaceText),
-            _ => ReplaceAllIn(_active, options, _findBar.ReplaceText, inSelection: false),
-        };
-        SetStatusMessage(Loc.T("Find.Replaced", count));
-        UpdateFindBar(incremental: false);
+            int count = _findBar.Scope switch
+            {
+                SearchScope.OpenDocuments => _files.Documents.Sum(d => ReplaceAllIn(d, options, _findBar.ReplaceText, inSelection: false)),
+                SearchScope.Selection => ReplaceInRange(options, _findBar.ReplaceText),
+                _ when _diffView is not null => ReplaceInRange(options, _findBar.ReplaceText),
+                _ => ReplaceAllIn(_active, options, _findBar.ReplaceText, inSelection: false),
+            };
+            SetStatusMessage(Loc.T("Find.Replaced", count));
+            UpdateFindBar(incremental: false);
+        }
+        catch (RegexMatchTimeoutException) { _findBar.SetStatus(Loc.T("Find.Timeout"), error: true); }
     }
 
     private int ReplaceInRange(SearchOptions options, string replacement)
@@ -271,8 +275,12 @@ public partial class MainWindow
         if (_findBar is null || _findBar.FindText.Length == 0) return;
         var options = _findBar.Options;
         try { options.ToRegex(); } catch (ArgumentException) { return; }
-        if (_findBar.Scope == SearchScope.OpenDocuments) ShowHitsForDocuments(_files.Documents.ToList(), options);
-        else FindAllInView(options, _findBar.Scope == SearchScope.Selection ? BarRange() : null);
+        try
+        {
+            if (_findBar.Scope == SearchScope.OpenDocuments) ShowHitsForDocuments(_files.Documents.ToList(), options);
+            else FindAllInView(options, _findBar.Scope == SearchScope.Selection ? BarRange() : null);
+        }
+        catch (RegexMatchTimeoutException) { _findBar.SetStatus(Loc.T("Find.Timeout"), error: true); }
     }
 
     /// <summary>"Find all" in what is shown: the comparison's editor while comparing, else the active document.</summary>
@@ -333,6 +341,12 @@ public partial class MainWindow
         }
         _lastSearch = options;
         dlg.ShowMessage("");
+        try { await RunFindActionAsync(action, dlg, options); }
+        catch (RegexMatchTimeoutException) { dlg.ShowMessage(Loc.T("Find.Timeout")); }
+    }
+
+    private async Task RunFindActionAsync(FindAction action, FindWindow dlg, SearchOptions options)
+    {
         switch (action, dlg.Scope)
         {
             case (FindAction.FindAll, FilesScope.CurrentDocument):

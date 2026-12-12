@@ -358,10 +358,12 @@ public partial class MainWindow
             encoding = TextEncoding.Utf8;
         }
 
+        string? knownHash = doc.LastKnownHash;
         try
         {
             if (doc.FilePath is not null && FolderFiles.PathComparer.Equals(doc.FilePath, Path.GetFullPath(path))) _monitor.Unwatch(doc.FilePath); // its own write
             var bytes = TextFile.Encode(text, encoding);
+            // Known before the write ends, so that a check of the disk meanwhile takes the write for our own.
             doc.LastKnownHash = Convert.ToHexString(SHA1.HashData(bytes));
             doc.LastWriteTimeUtc = await TextFile.SaveAsync(path, text, encoding);
             ResortByDate();
@@ -369,6 +371,7 @@ public partial class MainWindow
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            doc.LastKnownHash = knownHash; // the disk still holds what it held
             await Dialogs.Info(this, AppInfo.Name, Loc.T("Error.Save", path, SaveErrorText(ex)));
             if (doc.FilePath is not null) _monitor.Watch(doc.FilePath);
             return false;

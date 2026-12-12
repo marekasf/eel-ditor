@@ -29,6 +29,33 @@ public class SearchTests
         Assert.Equal(2, count);
     }
 
+    [Theory]
+    [InlineData("\r\n")]
+    [InlineData("\n")]
+    [InlineData("\r")]
+    public void RegexLineAnchorsAndDot_KnowEveryLineBreak(string eol)
+    {
+        string text = $"one;{eol}two{eol}three;";
+        static SearchOptions R(string p) => new(p, Mode: SearchMode.Regex);
+        Assert.Equal(2, TextSearch.FindAll(text, R(";$")).Count);
+        Assert.Equal(["one;", "two", "three;"], TextSearch.FindAll(text, R("^.*$")).Select(h => text.Substring(h.Offset, h.Length)));
+        Assert.Equal(3, TextSearch.FindAll(text, R("^t|^o")).Count);
+        // Adding at the line ends, or wrapping each line, keeps the line breaks whole.
+        Assert.Equal($"one;!{eol}two!{eol}three;!", TextSearch.ReplaceAll(text, R("$"), "!").Text);
+        Assert.Equal($"[one;]{eol}[two]{eol}[three;]", TextSearch.ReplaceAll(text, R("^(.+)"), "[$1]").Text);
+        Assert.Equal($"one{eol}two{eol}three", TextSearch.ReplaceAll(text, R(";$"), "").Text);
+    }
+
+    [Fact]
+    public void RegexEscapesClassesAndSingleLine_AreLeftAsWritten()
+    {
+        static SearchOptions R(string p) => new(p, Mode: SearchMode.Regex);
+        Assert.Single(TextSearch.FindAll("cost $5.", R(@"\$5\.")));
+        Assert.Single(TextSearch.FindAll("a$b", R("[$]")));
+        Assert.Equal(3, TextSearch.FindAll("^.]x", R("[]^.]")).Count);
+        Assert.Equal("a\r\nb", TextSearch.FindAll("a\r\nb", R("(?s)a.*b")).Select(h => "a\r\nb".Substring(h.Offset, h.Length)).Single());
+    }
+
     [Fact]
     public void NormalModeReplacementIsLiteral()
     {

@@ -32,13 +32,51 @@ public sealed record SearchOptions(
         {
             SearchMode.Normal => System.Text.RegularExpressions.Regex.Escape(Pattern),
             SearchMode.Extended => System.Text.RegularExpressions.Regex.Escape(Unescape(Pattern)),
-            _ => Pattern,
+            _ => WithEditorLines(Pattern),
         };
         if (WholeWord) pattern = $@"(?<![\p{{L}}\p{{N}}_])(?:{pattern})(?![\p{{L}}\p{{N}}_])";
         var options = RegexOptions.Multiline | RegexOptions.CultureInvariant;
         if (!MatchCase) options |= RegexOptions.IgnoreCase;
         if (rightToLeft) options |= RegexOptions.RightToLeft;
         return new Regex(pattern, options, Timeout);
+    }
+
+    /// <summary>
+    /// .NET's multiline <c>^</c>, <c>$</c> and <c>.</c> know only "\n" as a line break: in a file with "\r\n" lines,
+    /// <c>$</c> stands between "\r" and "\n" and <c>.</c> takes the "\r". They are given the editor's lines instead,
+    /// which end at "\r\n", "\n" or "\r". Escapes and character classes are copied as they are; with the inline
+    /// option (?s) the dot is left matching everything, as asked.
+    /// </summary>
+    internal static string WithEditorLines(string pattern)
+    {
+        bool singleLine = System.Text.RegularExpressions.Regex.IsMatch(pattern, @"\(\?[imnx]*s[imnsx]*[:)]");
+        var sb = new StringBuilder(pattern.Length + 16);
+        bool inClass = false;
+        for (int i = 0; i < pattern.Length; i++)
+        {
+            char c = pattern[i];
+            if (c == '\\' && i + 1 < pattern.Length) { sb.Append(c).Append(pattern[++i]); continue; }
+            if (inClass)
+            {
+                if (c == ']') inClass = false;
+                sb.Append(c);
+                continue;
+            }
+            switch (c)
+            {
+                case '[':
+                    inClass = true;
+                    sb.Append(c);
+                    if (i + 1 < pattern.Length && pattern[i + 1] == '^') sb.Append(pattern[++i]);
+                    if (i + 1 < pattern.Length && pattern[i + 1] == ']') sb.Append(pattern[++i]); // a literal "]" first
+                    break;
+                case '$': sb.Append(@"(?=\r|(?<!\r)\n|\z)"); break;
+                case '^': sb.Append(@"(?:^|(?<=\r)(?!\n))"); break;
+                case '.' when !singleLine: sb.Append(@"[^\r\n]"); break;
+                default: sb.Append(c); break;
+            }
+        }
+        return sb.ToString();
     }
 
     /// <summary>Expands replacement text for the current mode (regex substitutions stay as-is).</summary>
