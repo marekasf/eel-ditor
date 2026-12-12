@@ -108,10 +108,77 @@ public sealed class LineRender
     /// <summary>The line break tag starting at <paramref name="column"/>, if any.</summary>
     public HiddenRange? BreakAt(int column)
     {
-        foreach (var b in Breaks)
-            if (b.Start == column) return b;
-        return null;
+        if (Breaks.Count <= IndexFrom)
+        {
+            foreach (var b in Breaks)
+                if (b.Start == column) return b;
+            return null;
+        }
+        var index = _breakIndex;
+        if (index is null || index.Item1 != Breaks.Count)
+        {
+            var byStart = new Dictionary<int, HiddenRange>();
+            foreach (var b in Breaks) byStart.TryAdd(b.Start, b);
+            _breakIndex = index = Tuple.Create(Breaks.Count, byStart);
+        }
+        return index.Item2.TryGetValue(column, out var hit) ? hit : null;
     }
+
+    /// <summary>
+    /// With more ranges than this, the questions by column (<see cref="IsHidden"/>, <see cref="BreakAt"/>) go through an
+    /// index built once: the callers ask for every character of a line, and a scan of all the ranges each time took
+    /// a cell of 20 000 "&lt;br&gt;" a minute. The ranges are only added to (and sorted) while the line is parsed: a
+    /// changed count builds the index again. Each index is set whole, with the count it was made for (the preview may
+    /// ask from another thread).
+    /// </summary>
+    private const int IndexFrom = 16;
+
+    /// <summary>The styled ranges that cover <paramref name="column"/> (in the order of <see cref="Styles"/>).</summary>
+    public IReadOnlyList<StyledRange> StylesAt(int column)
+    {
+        var index = _styleIndex;
+        if (index is null || index.Item1 != Styles.Count) _styleIndex = index = Tuple.Create(Styles.Count, StyleSegments());
+        var (starts, covering) = index.Item2;
+        int k = Array.BinarySearch(starts, column);
+        if (k < 0) k = ~k - 1;
+        return k >= 0 ? covering[k] : [];
+    }
+
+    /// <summary>The line cut at every start and end of a style: where each piece starts, and the styles over it.</summary>
+    private (int[] Starts, StyledRange[][] Covering) StyleSegments()
+    {
+        var bounds = Styles.SelectMany(s => new[] { s.Start, s.End }).Distinct().Order().ToArray();
+        var covering = new StyledRange[bounds.Length][];
+        var byStart = Styles.Select((s, order) => (s, order)).Where(x => x.s.End > x.s.Start).OrderBy(x => x.s.Start).ToList();
+        var active = new List<(StyledRange Range, int Order)>();
+        int next = 0;
+        for (int b = 0; b < bounds.Length; b++)
+        {
+            active.RemoveAll(a => a.Range.End <= bounds[b]);
+            for (; next < byStart.Count && byStart[next].s.Start <= bounds[b]; next++) active.Add(byStart[next]);
+            covering[b] = active.OrderBy(a => a.Order).Select(a => a.Range).ToArray();
+        }
+        return (bounds, covering);
+    }
+
+    private Tuple<int, (int[], StyledRange[][])>? _styleIndex;
+
+    /// <summary>The character reference starting at <paramref name="column"/>, if any.</summary>
+    public Entity? EntityAt(int column)
+    {
+        var index = _entityIndex;
+        if (index is null || index.Item1 != Entities.Count)
+        {
+            var byStart = new Dictionary<int, Entity>();
+            foreach (var e in Entities) byStart.TryAdd(e.Start, e);
+            _entityIndex = index = Tuple.Create(Entities.Count, byStart);
+        }
+        return index.Item2.TryGetValue(column, out var hit) ? hit : null;
+    }
+
+    private Tuple<int, Dictionary<int, Entity>>? _entityIndex;
+    private Tuple<int, Dictionary<int, HiddenRange>>? _breakIndex;
+    private Tuple<int, System.Collections.BitArray>? _hiddenIndex;
 
     /// <summary>Column of a task box <c>[ ]</c>/<c>[x]</c> (three characters), or -1.</summary>
     public int TaskColumn { get; init; } = -1;
@@ -150,9 +217,24 @@ public sealed class LineRender
 
     public bool IsHidden(int column)
     {
-        foreach (var h in Hidden)
-            if (column >= h.Start && column < h.End) return true;
-        return false;
+        if (Hidden.Count <= IndexFrom)
+        {
+            foreach (var h in Hidden)
+                if (column >= h.Start && column < h.End) return true;
+            return false;
+        }
+        var index = _hiddenIndex;
+        if (index is null || index.Item1 != Hidden.Count)
+        {
+            int length = 0;
+            foreach (var h in Hidden) length = Math.Max(length, h.End);
+            var bits = new System.Collections.BitArray(length);
+            foreach (var h in Hidden)
+                for (int i = Math.Max(0, h.Start); i < h.End; i++) bits[i] = true;
+            _hiddenIndex = index = Tuple.Create(Hidden.Count, bits);
+        }
+        var hidden = index.Item2;
+        return column >= 0 && column < hidden.Length && hidden[column];
     }
 
     public int HiddenCount(int start, int end)

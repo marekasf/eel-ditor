@@ -34,13 +34,17 @@ internal sealed class LongLineGenerators(TextView textView) : IVisualLineTransfo
         {
             // AvaloniaEdit's VisualLine.PerformVisualElementConstruction, for one document line.
             int offset = line.Offset, end = line.Offset + line.Length, ask = 0;
+            // A generator is asked again only when its last answer is behind: an answer is the first offset it wants
+            // from where it was asked, so it stands until that point (as in AvaloniaEdit's own loop). Asked again at
+            // every piece, a generator that looks ahead to the line's end took time by the square of the pieces.
             var interest = new int[generators.Length];
+            Array.Fill(interest, int.MinValue);
             while (offset + ask <= end)
             {
                 int pieceEnd = end;
                 for (int i = 0; i < generators.Length; i++)
                 {
-                    interest[i] = generators[i].GetFirstInterestedOffset(offset + ask);
+                    if (interest[i] != -1 && interest[i] < offset + ask) interest[i] = generators[i].GetFirstInterestedOffset(offset + ask);
                     if (interest[i] >= offset && interest[i] < pieceEnd) pieceEnd = interest[i];
                 }
                 if (pieceEnd > offset)

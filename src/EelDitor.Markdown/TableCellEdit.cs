@@ -31,15 +31,19 @@ public static partial class TableCellEdit
         if (ce <= cs) return ("", splits);
         var sb = new StringBuilder();
         int at = cs;
+        // The markers of a style: the hidden range just before it and the one just after it.
+        var markers = render.Hidden.Where(h => h.Length > 0).ToList();
+        var opening = markers.GroupBy(h => h.End).ToDictionary(g => g.Key, g => g.First());
+        var closing = markers.GroupBy(h => h.Start).ToDictionary(g => g.Key, g => g.First());
         foreach (var br in render.Breaks.Where(b => b.Start >= cs && b.End <= ce).OrderBy(b => b.Start))
         {
             sb.Append(line, at, br.Start - at);
             // The styles running over the break, outermost first, with their markers as written.
-            var open = render.Styles
-                .Where(s => s.Start <= br.Start && s.End >= br.End && (s.Style & SplittableAtBreak) != 0 && (s.Style & (MdStyle.Code | MdStyle.Link)) == 0)
+            var open = render.StylesAt(br.Start)
+                .Where(s => s.End >= br.End && (s.Style & SplittableAtBreak) != 0 && (s.Style & (MdStyle.Code | MdStyle.Link)) == 0)
                 .Select(s => (Span: s,
-                    Opening: render.Hidden.FirstOrDefault(h => h.End == s.Start && h.Length > 0),
-                    Closing: render.Hidden.FirstOrDefault(h => h.Start == s.End && h.Length > 0)))
+                    Opening: opening.GetValueOrDefault(s.Start),
+                    Closing: closing.GetValueOrDefault(s.End)))
                 .Where(x => x.Opening.Length > 0 && x.Closing.Length > 0)
                 .OrderBy(x => x.Span.Start).ThenByDescending(x => x.Span.End)
                 .ToList();

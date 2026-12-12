@@ -142,7 +142,8 @@ public class HtmlPreviewTests
         File.WriteAllBytes(Path.Combine(dir, "a.png"), Convert.FromBase64String(MarkdownWidgetTests.OnePixelPng));
         var (w, preview, _) = Preview("<p><img src=\"a.png\" alt=\"lokalny\"> <img src=\"https://example.org/b.png\" alt=\"zdalny\"></p>", dir);
         Assert.Single(preview.Content.GetVisualDescendants().OfType<Image>());
-        Assert.Contains(preview.Content.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "[zdalny]");
+        // The picture not shown is its description, text of the paragraph.
+        Assert.Contains(Blocks(preview.Content), b => Text(b).Contains("[zdalny]"));
         w.Close();
     }
 

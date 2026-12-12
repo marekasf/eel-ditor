@@ -268,7 +268,7 @@ public static partial class MarkdownHtml
     {
         if (!r.Styles.Any(s => s.Style.HasFlag(MdStyle.Comment))) return false;
         for (int i = 0; i < line.Length; i++)
-            if (!char.IsWhiteSpace(line[i]) && !r.Styles.Any(s => s.Style.HasFlag(MdStyle.Comment) && i >= s.Start && i < s.End)) return false;
+            if (!char.IsWhiteSpace(line[i]) && !r.StylesAt(i).Any(s => s.Style.HasFlag(MdStyle.Comment))) return false;
         return true;
     }
 
@@ -435,7 +435,7 @@ public static partial class MarkdownHtml
             if (r.IsHidden(i)) { i++; continue; }
 
             // A character reference is written as it is (HTML reads it); comments are left out; <details> stays a tag.
-            if (r.Entities.FirstOrDefault(e => e.Start == i) is { Length: > 0 } entity)
+            if (r.EntityAt(i) is { Length: > 0 } entity)
             {
                 sb.Append(line, entity.Start, entity.Length);
                 i = entity.End;
@@ -466,7 +466,9 @@ public static partial class MarkdownHtml
                 {
                     CloseAll();
                     string alt = Visible(line, r, image.Start, image.End);
-                    sb.Append("<img src=\"").Append(Attr(image.Url ?? "")).Append("\" alt=\"").Append(Attr(alt)).Append("\">");
+                    if (SafeUrl(image.Url ?? "", image: true))
+                        sb.Append("<img src=\"").Append(Attr(image.Url ?? "")).Append("\" alt=\"").Append(Attr(alt)).Append("\">");
+                    else sb.Append(WebUtility.HtmlEncode(alt));
                 }
                 i = Math.Max(i + 1, image.End);
                 continue;
@@ -481,11 +483,10 @@ public static partial class MarkdownHtml
 
             var style = MdStyle.None;
             string? url = null;
-            foreach (var s in r.Styles)
-                if (i >= s.Start && i < s.End)
+            foreach (var s in r.StylesAt(i))
                 {
                     style |= s.Style;
-                    if (s.Style.HasFlag(MdStyle.Link)) url = s.Url;
+                    if (s.Style.HasFlag(MdStyle.Link) && SafeUrl(s.Url ?? "", image: false)) url = s.Url;
                 }
             style &= ~(ignore | MdStyle.Heading | MdStyle.TaskDone | MdStyle.Link | MdStyle.Footnote | MdStyle.Image | MdStyle.Math | MdStyle.Comment | MdStyle.HtmlTag);
             if (style != current || url != link)
@@ -505,8 +506,8 @@ public static partial class MarkdownHtml
 
     private static StyledRange? Range(LineRender r, int i, MdStyle style)
     {
-        foreach (var s in r.Styles)
-            if (s.Style.HasFlag(style) && i >= s.Start && i < s.End) return s;
+        foreach (var s in r.StylesAt(i))
+            if (s.Style.HasFlag(style)) return s;
         return null;
     }
 
@@ -519,4 +520,42 @@ public static partial class MarkdownHtml
     }
 
     private static string Attr(string s) => WebUtility.HtmlEncode(s);
+
+    /// <summary>
+    /// The address may stand in the page: not a script (<c>javascript:</c>, <c>vbscript:</c>, <c>data:</c> but an image's
+    /// picture), which runs when the link is clicked in an exported page; not another computer (<c>\\server\…</c>,
+    /// <c>//server/…</c>, <c>file://server/…</c>), to which the browser making the PDF, or the reader's, would connect
+    /// and offer the user's Windows credentials. Such a link is text, such an image its description.
+    /// </summary>
+    internal static bool SafeUrl(string url, bool image)
+    {
+        // Browsers drop spaces, tabs and line breaks in addresses ("java\tscript:") and read "\" as "/".
+        string u = new string(url.Where(c => c > ' ').ToArray()).Replace('\\', '/');
+        if (u.StartsWith("//", StringComparison.Ordinal)) return false;
+        int colon = u.IndexOf(':');
+        if (colon <= 0 || !char.IsAsciiLetter(u[0]) || !u.Take(colon).All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '+' or '.' or '-'))
+            return true; // no scheme: a path relative to the document
+        string scheme = u[..colon].ToLowerInvariant();
+        string rest = u[(colon + 1)..];
+        return scheme switch
+        {
+            "javascript" or "vbscript" => false,
+            "data" => image && rest.StartsWith("image/", StringComparison.OrdinalIgnoreCase),
+            "file" => FileOnThisComputer(rest),
+            _ => true, // http(s), mailto, a drive (C:/…); the page's policy fetches no image from the network anyway
+        };
+
+        // file:///C:/… and file:/C:/… are this computer; file://server/… and file:////server/… another one.
+        static bool FileOnThisComputer(string rest)
+        {
+            int slashes = rest.Length - rest.TrimStart('/').Length;
+            string after = rest[slashes..];
+            return slashes switch
+            {
+                2 => after.Length >= 2 && char.IsAsciiLetter(after[0]) && after[1] is ':' or '|', // file://C:/…
+                >= 4 => false,
+                _ => true,
+            };
+        }
+    }
 }

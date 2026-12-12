@@ -286,9 +286,14 @@ internal sealed class HtmlRenderer
             p.Anchor(e, Anchors);
             switch (e.Name)
             {
-                case "br": p.AddBreak(); return;
+                case "br": p.AddBreak(s); return;
                 case "wbr": return;
-                case "img": p.AddControl(await Image(e)); return;
+                case "img":
+                    // A picture that cannot be shown is its description, text of the paragraph: a control for each made
+                    // a line of 20 000 missing pictures take a quarter of a minute to lay out.
+                    if (await Image(e) is { } image) p.AddControl(image);
+                    else p.AddText(ImageDescription(e), s with { Italic = true, Dim = true });
+                    return;
                 case "input": p.AddText(InputText(e), s); return;
                 case "select": p.AddText("[" + (e.Elements.FirstOrDefault(o => o.Name == "option")?.InnerText.Trim() ?? "") + " ▾]", s); return;
                 case "button": p.AddText("[", s); break;
@@ -418,12 +423,12 @@ internal sealed class HtmlRenderer
         bool ordered = list.Name == "ol";
         int start = int.TryParse(list.Attr("start"), out int st) ? st : 1;
         var items = list.Elements.Where(c => !Skipped.Contains(c.Name)).ToList();
-        return await ListRows(items, ordered, start, s, depth);
+        return await ListRows(items, ordered, start, s, depth, continued: list.Attr(PreviewSection.ContinuedList) is not null);
     }
 
-    private async ValueTask<Grid> ListRows(IReadOnlyList<HtmlElement> items, bool ordered, int start, Style s, int depth)
+    private async ValueTask<Grid> ListRows(IReadOnlyList<HtmlElement> items, bool ordered, int start, Style s, int depth, bool continued = false)
     {
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), Margin = new Thickness(FontSize * 0.4, 0, 0, depth == 0 ? FontSize * 0.7 : 0) };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), Margin = new Thickness(FontSize * 0.4, 0, 0, depth == 0 && !continued ? FontSize * 0.7 : 0) };
         int n = start;
         string bullet = (depth % 3) switch { 0 => "•", 1 => "◦", _ => "▪" };
         foreach (var item in items)
@@ -578,18 +583,18 @@ internal sealed class HtmlRenderer
         };
     }
 
-    private async ValueTask<Control> Image(HtmlElement e)
+    private static string ImageDescription(HtmlElement e) =>
+        "[" + (e.Attr("alt") is { Length: > 0 } alt ? alt : Path.GetFileName(e.Attr("src") ?? "")) + "]";
+
+    /// <summary>The picture, or null when it cannot be shown.</summary>
+    private async ValueTask<Control?> Image(HtmlElement e)
     {
         string src = e.Attr("src") ?? "";
         string alt = e.Attr("alt") ?? "";
         Bitmap? Load() => DataImage(src) ?? (src.Length > 0 ? ImageCache.Load(BaseDirectory, src) : null);
         Bitmap? bitmap = _slice is null ? Load() : await Task.Run(Load, _cancellationToken);
         _cancellationToken.ThrowIfCancellationRequested();
-        if (bitmap is null)
-            return new TextBlock
-            {
-                Text = "[" + (alt.Length > 0 ? alt : Path.GetFileName(src)) + "]", Foreground = Palette.Dim, FontStyle = FontStyle.Italic, FontSize = FontSize,
-            };
+        if (bitmap is null) return null;
         var image = new Image { Source = bitmap, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, MaxWidth = MaxImageWidth };
         if (double.TryParse(e.Attr("width")?.Replace("px", ""), out double w) && w > 0) image.Width = Math.Min(w, MaxImageWidth);
         if (double.TryParse(e.Attr("height")?.Replace("px", ""), out double h) && h > 0) image.Height = h;
@@ -603,15 +608,8 @@ internal sealed class HtmlRenderer
         if (!src.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase)) return null;
         int comma = src.IndexOf(',');
         if (comma < 0 || !src.AsSpan(0, comma).EndsWith(";base64", StringComparison.OrdinalIgnoreCase)) return null;
-        try
-        {
-            using var stream = new MemoryStream(Convert.FromBase64String(src[(comma + 1)..]));
-            return new Bitmap(stream);
-        }
-        catch (Exception ex) when (ex is FormatException or ArgumentException or InvalidOperationException or NotSupportedException)
-        {
-            return null;
-        }
+        try { return ImageCache.Decode(Convert.FromBase64String(src[(comma + 1)..])); }
+        catch (FormatException) { return null; }
     }
 
     /// <summary>One paragraph: text runs with their styles, line breaks and inline images; links are clickable.</summary>
@@ -628,7 +626,7 @@ internal sealed class HtmlRenderer
         public Thickness Margin { get => _block.Margin; init => _block.Margin = value; }
 
         /// <summary>Text positions a line break and an embedded control take in the layout (measured once).</summary>
-        private static readonly int BreakLength = new InlineCollection { new LineBreak() }.Text?.Length ?? 1;
+        private const int BreakLength = 1; // a "\n" in a run (see Append)
 
         public Paragraph(HtmlRenderer r, TextAlignment align)
         {
@@ -666,26 +664,52 @@ internal sealed class HtmlRenderer
             // Symbols and emoji in bold text stay at normal weight (see SymbolText: bold made them white, for good).
             var pieces = s.Bold && Editor.SymbolText.HasSymbol(all) ? Editor.SymbolText.Runs(all).ToList() : [(0, all.Length, false)];
             foreach (var (start, length, symbols) in pieces)
-            {
-                var run = new Run(all.Substring(start, length));
-                Apply(run, symbols ? s with { Bold = false } : s);
-                _block.Inlines!.Add(run);
-            }
+                Append(all.Substring(start, length), symbols ? s with { Bold = false } : s);
             if (s.Link is not null) _links.Add((_length, _length + all.Length, s.Link));
             _length += all.Length;
             if (all.Trim().Length > 0) _hasContent = true;
         }
 
-        public void AddBreak()
+        public void AddBreak(Style s)
         {
-            _block.Inlines!.Add(new LineBreak());
+            Append("\n", s);
             _length += BreakLength;
             _lastSpace = true;
             _hasContent = true;
         }
 
+        private Run? _lastRun;
+        private Style _lastStyle;
+        private readonly System.Text.StringBuilder _lastText = new();
+
+        /// <summary>
+        /// Text goes on in the last run when its style is the same, a line break is a "\n" in it: Avalonia finds the
+        /// run at a position by walking the inlines from the first, and a paragraph of thousands of them (a table cell
+        /// of 20 000 "&lt;br&gt;") took a quarter of a minute to lay out. The run gets its text when it is done.
+        /// </summary>
+        private void Append(string text, Style s)
+        {
+            if (_lastRun is not null && _lastStyle == s) { _lastText.Append(text); return; }
+            EndRun();
+            var run = new Run();
+            Apply(run, s);
+            _block.Inlines!.Add(run);
+            _lastRun = run;
+            _lastStyle = s;
+            _lastText.Append(text);
+        }
+
+        private void EndRun()
+        {
+            if (_lastRun is null) return;
+            _lastRun.Text = _lastText.ToString();
+            _lastText.Clear();
+            _lastRun = null;
+        }
+
         public void AddControl(Control control)
         {
+            EndRun();
             var container = new InlineUIContainer(control);
             _block.Inlines!.Add(container);
             _length += new InlineCollection { new InlineUIContainer(new Border()) }.Text?.Length ?? 1;
@@ -695,6 +719,7 @@ internal sealed class HtmlRenderer
 
         public void AddTo(Panel target)
         {
+            EndRun();
             if (!_hasContent)
             {
                 foreach (var key in _anchors) _r.Anchors.Remove(key);

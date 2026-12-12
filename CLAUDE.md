@@ -19,7 +19,9 @@ decision is made or changed, add it there with the reason.
   without asking, but closing one dirty file (Ctrl+W, `CloseDocumentAsync`) opens a modal save prompt that hangs the
   test. `SimulateCrashForTests()` leaves a window's backups for the next window to restore.
 - Tests must use `SettingsStore.UseDirectory(TestDirs.New())`.
-- Random-key explorer: `EELDITOR_EXPLORE=1` (also `NavigationExplorer`: random walks between files and comparisons).
+- Random-key explorer: `EELDITOR_EXPLORE=1` (also `NavigationExplorer`: random walks between files and comparisons;
+  `MarkdownFileExplorer`: hostile Markdown texts shown, browsed and previewed, `EELDITOR_EXPLORE_COUNT` texts).
+- Headless tests use a stub text shaper: timings of text layout (long lines, emoji) differ from the real app's Skia.
 - Renderer exceptions only show when a frame is drawn: `AvaloniaHeadlessPlatform.ForceRenderTimerTick()`.
 - Installer: `.\build-installer.ps1` (Inno Setup 6).
 - Python: run as `py`.

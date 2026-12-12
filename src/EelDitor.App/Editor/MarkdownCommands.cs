@@ -58,7 +58,7 @@ public static class MarkdownCommands
         // "**adjective agreement**:" a selection up to the line end takes the plain colon, and the user means the
         // bold words (it used to add bold instead, which looked like nothing happened). Only a selection of
         // punctuation alone is judged by all its characters.
-        bool HasStyle(LineRender render, int i) => render.Styles.Any(s => i >= s.Start && i < s.End && s.Style.HasFlag(style));
+        bool HasStyle(LineRender render, int i) => render.StylesAt(i).Any(s => s.Style.HasFlag(style));
         bool remove = pieces.All(p =>
         {
             var line = doc.GetLineByNumber(p.Line);
@@ -166,7 +166,7 @@ public static class MarkdownCommands
         if (parse(text) is not { } render) return null;
         // Parts: runs of visible characters with the same styles, without the hidden markup between them.
         var parts = new List<(int Start, int End)>();
-        MdStyle StyleAt(int i) { var st = MdStyle.None; foreach (var s in render.Styles) if (i >= s.Start && i < s.End) st |= s.Style; return st; }
+        MdStyle StyleAt(int i) { var st = MdStyle.None; foreach (var s in render.StylesAt(i)) st |= s.Style; return st; }
         int ps = -1;
         for (int i = start; i <= end; i++)
         {

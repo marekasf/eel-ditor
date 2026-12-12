@@ -8,6 +8,9 @@ internal sealed record PreviewSection(HtmlElement Root, int FirstLine, int Table
 {
     private const int SectionSize = 24;
 
+    /// <summary>A part of a long list that the next section goes on with: no space under it.</summary>
+    internal const string ContinuedList = "data-list-continues";
+
     internal static int? SourceLine(HtmlElement node) =>
         int.TryParse(node.Attr("data-source-line"), out int line) ? line : null;
 
@@ -137,6 +140,24 @@ internal sealed record PreviewSection(HtmlElement Root, int FirstLine, int Table
                     var table = new HtmlElement("table");
                     table.Children.AddRange(batch);
                     AddSection([table], columns);
+                }
+            }
+            else if (block.Name is "ul" or "ol" && block.Elements.ToArray() is { Length: > SectionSize * 2 } items)
+            {
+                // A long list, as a long table: in parts drawn when they come into view (30 000 items drawn at once
+                // took a quarter of a minute). An ordered part starts at its first item's number.
+                if (pending.Count > 0) { AddSection(pending); pending.Clear(); }
+                int number = int.TryParse(block.Attr("start"), out int start) ? start : 1;
+                var batches = items.Chunk(SectionSize).ToArray();
+                for (int b = 0; b < batches.Length; b++)
+                {
+                    var part = new HtmlElement(block.Name);
+                    foreach (var (name, value) in block.Attributes) part.Attributes[name] = value;
+                    if (block.Name == "ol") part.Attributes["start"] = number.ToString();
+                    if (b < batches.Length - 1) part.Attributes[ContinuedList] = "";
+                    part.Children.AddRange(batches[b]);
+                    number += batches[b].Count(item => item.Name == "li");
+                    AddSection([part]);
                 }
             }
             else

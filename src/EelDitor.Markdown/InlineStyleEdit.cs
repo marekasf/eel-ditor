@@ -18,8 +18,7 @@ public static class InlineStyleEdit
         {
             if (render.IsHidden(i)) continue;
             var style = MdStyle.None;
-            foreach (var s in render.Styles)
-                if (i >= s.Start && i < s.End) style |= s.Style;
+            foreach (var s in render.StylesAt(i)) style |= s.Style;
             text.Append(line[i]);
             styles.Add(style);
         }

@@ -676,6 +676,20 @@ diff-friendly mode.
   paste) stop at a depth no real text reaches (TeX 100 levels, quotes/lists 32, HTML 256): deeper TeX is shown as
   written, a deeper list item or HTML element becomes a sibling of the deepest. **Why:** some thousands of `{`, `>`
   or `<div>` overflowed the stack, and a stack overflow ends the process without a backup of the unsaved work.
+- **A file is content from anywhere.** Images are loaded without a click, so one on another computer
+  (`\\server\…`, `file://server/…`) is not loaded unless it is on the document's own share: Windows would connect and
+  offer the user's NTLM credentials. An image is decoded only up to 64 million pixels (the size is read from the
+  header first): a small file can say 100 000 × 100 000 and the out-of-memory error ends the process. The exported
+  page writes no `javascript:`/`vbscript:`/`data:` link and no image of another computer (`MarkdownHtml.SafeUrl`).
+- **Line pieces are handled at once, by index.** `LineRender` answers by column through indexes built once
+  (`IsHidden`, `BreakAt`, `StylesAt`, `EntityAt`); colorizers queue their changes and apply them in one pass
+  (`BatchedColorizer`: AvaloniaEdit's `ChangeLinePart` walks the whole line each time); symbols are made normal weight
+  only inside bold text; the preview appends text of one style to one run and writes `<br>` as "\n" (Avalonia walks a
+  paragraph's inlines from the first), shows a missing picture as text, and splits long lists into sections like long
+  tables. **A line of more than 1000 pieces of markup is shown as written** (`MarkdownView.MaxPiecesShown`), as
+  AvaloniaEdit shows lines over 3000 characters without generators: AvaloniaEdit itself walks a line's elements to find
+  a position and its rows to draw each background. Not ours to fix: Avalonia wraps a very long run without a break
+  opportunity (`&amp;&copy;…`, a minified line) in time by its square, and lays out long bidirectional text slowly.
 - **Pairs of brackets are found in one pass** (`InlineParser.Closers`): a scan from each `[` to its `]` went to the end
   of the line for every unclosed one, a line of them took seconds at each key press.
 - **F7 / Shift+F7 stop at the last and the first change** (the status bar says so) instead of wrapping around: in a long

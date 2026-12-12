@@ -519,7 +519,7 @@ public sealed class MarkdownView : IDisposable
     /// The images on the line drawn as their preview (a local file that loads). All of their text is hidden, so the
     /// editing keys treat each as one unit.
     /// </summary>
-    internal IReadOnlyList<ImageRef> PreviewImages(DocumentLine line) => PreviewImages(line, Model.GetLine(line.LineNumber - 1));
+    internal IReadOnlyList<ImageRef> PreviewImages(DocumentLine line) => RenderFor(line).Images.Count == 0 ? [] : PreviewImages(line, Model.GetLine(line.LineNumber - 1));
 
     private List<ImageRef> PreviewImages(DocumentLine line, LineRender render) =>
         render.Images.Count != 0 && PreviewsImagesOn(line)
@@ -530,7 +530,7 @@ public sealed class MarkdownView : IDisposable
     /// The character references on the line shown as their characters (<c>&amp;amp;</c> as "&amp;"): outside tables
     /// (whose grid and cell editor show the text as written) and not in the cell editor.
     /// </summary>
-    internal IReadOnlyList<Entity> ShownEntities(DocumentLine line) => ShownEntities(line, Model.GetLine(line.LineNumber - 1));
+    internal IReadOnlyList<Entity> ShownEntities(DocumentLine line) => RenderFor(line).Entities.Count == 0 ? [] : ShownEntities(line, Model.GetLine(line.LineNumber - 1));
 
     private List<Entity> ShownEntities(DocumentLine line, LineRender render) =>
         render.Entities.Count != 0 && PreviewsImagesOn(line) ? render.Entities.Where(e => e.End <= line.Length).ToList() : [];
@@ -960,6 +960,8 @@ public sealed class MarkdownView : IDisposable
     public LineRender RenderFor(DocumentLine line)
     {
         var render = Model.GetLine(line.LineNumber - 1);
+        if (render.Hidden.Count + render.Styles.Count + render.Entities.Count + render.Images.Count + render.Breaks.Count > MaxPiecesShown
+            && !render.IsTableRow) return AsWritten(render);
         if (render.Images.Count == 0 && render.Entities.Count == 0) return render;
         var images = PreviewImages(line, render);
         var entities = ShownEntities(line, render);
@@ -986,6 +988,21 @@ public sealed class MarkdownView : IDisposable
     }
 
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<LineRender, Tuple<string, LineRender>> _shownImages = new();
+
+    /// <summary>
+    /// A line of more markup than this (no one writes it; a generated or hostile file) is shown as written, as
+    /// AvaloniaEdit shows a line over 3 000 characters without its generators. AvaloniaEdit finds the piece of a line at
+    /// a position by walking them, and draws each background by walking the line's rows: a line of 15 000 styles took
+    /// minutes. A table row stays a row of the grid.
+    /// </summary>
+    public const int MaxPiecesShown = 1000;
+
+    private static LineRender AsWritten(LineRender render) => AsWrittenLines.GetValue(render, r => new LineRender
+    {
+        Kind = r.Kind, HeadingLevel = r.HeadingLevel, TableIndex = r.TableIndex, FootnoteDefinition = r.FootnoteDefinition,
+    });
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<LineRender, LineRender> AsWrittenLines = new();
 
     /// <summary>
     /// AvaloniaEdit's VisualLine.LENGTH_LIMIT: longer lines get no element generators from AvaloniaEdit (no zero-width
@@ -1234,7 +1251,7 @@ internal sealed class ZeroWidthRun(TextRunProperties properties, double height, 
 }
 
 /// <summary>Applies Markdown styles. Bold keeps the monospace font, so alignment is unaffected.</summary>
-internal sealed class MarkdownColorizer(MarkdownView view, EditorPalette palette) : DocumentColorizingTransformer
+internal sealed class MarkdownColorizer(MarkdownView view, EditorPalette palette) : BatchedColorizer
 {
     public EditorPalette Palette { get; set; } = palette;
 
@@ -1326,15 +1343,12 @@ internal sealed class MarkdownColorizer(MarkdownView view, EditorPalette palette
         }
 
         // Symbols and emoji in bold text stay at normal weight (see SymbolText: bold made them white, for good).
-        string lineText = CurrentContext.Document.GetText(line);
-        if (SymbolText.HasSymbol(lineText))
-            foreach (var (start, length, symbols) in SymbolText.Runs(lineText))
-                if (symbols)
-                    Change(o + start, o + start + length, el =>
-                    {
-                        var tf = el.TextRunProperties.Typeface;
-                        if (tf.Weight != FontWeight.Normal) el.TextRunProperties.SetTypeface(new Typeface(tf.FontFamily, tf.Style, FontWeight.Normal, tf.Stretch));
-                    });
+        var bold = new List<(int Start, int End)>();
+        foreach (var s in render.Styles.Where(s => s.Style.HasFlag(MdStyle.Bold)).OrderBy(s => s.Start))
+            if (bold.Count > 0 && s.Start <= bold[^1].End) bold[^1] = (bold[^1].Start, Math.Max(bold[^1].End, s.End));
+            else bold.Add((s.Start, s.End));
+        foreach (var (start, end) in SymbolWeight.BoldSymbols(CurrentContext.Document.GetText(line), bold))
+            Change(o + start, o + end, SymbolWeight.Unbold);
 
         // Headings: the level shows in the size (the font stays monospace; headings are not aligned with anything).
         if (render.Kind == MdLineKind.Heading && HeadingScale(render.HeadingLevel) is var scale and > 1)
@@ -1362,11 +1376,6 @@ internal sealed class MarkdownColorizer(MarkdownView view, EditorPalette palette
                 if (text[i] == '|' && !render.IsHidden(i))
                     Change(o + i, o + i + 1, el => el.TextRunProperties.SetForegroundBrush(Palette.Dim));
         }
-    }
-
-    private void Change(int start, int end, Action<VisualLineElement> action)
-    {
-        if (end > start) ChangeLinePart(start, end, action);
     }
 
     /// <summary>Font size of a heading relative to the text: # 1.5×, ## 1.3×, ### 1.15×, deeper levels as the text.</summary>
@@ -1546,21 +1555,45 @@ internal static class ImageCache
         }
     }
 
+    /// <summary>
+    /// A path on another computer (\\server\share\…, file://server/…): Windows connects to it and offers the user's
+    /// credentials (NTLM). Images are loaded as soon as a file is shown, without a click, so a file from anywhere could
+    /// make the editor send them anywhere; only images on the share the file itself is on are shown.
+    /// </summary>
+    internal static bool ElsewhereOnTheNetwork(string fullPath, string? baseDirectory) =>
+        fullPath.StartsWith(@"\\", StringComparison.Ordinal)
+        && !(baseDirectory is not null && string.Equals(Path.GetPathRoot(fullPath), Path.GetPathRoot(baseDirectory), StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// More pixels than this (a photo has 50 million) are not decoded: the size is read from the header first. A file
+    /// of some kilobytes can say it is 100 000 × 100 000 pixels, 40 GB decoded, and the out-of-memory error ended the
+    /// editor (it is not caught: after one, nothing can be trusted).
+    /// </summary>
+    public const long MaxPixels = 64L * 1024 * 1024;
+
+    /// <summary>The picture of an image file's bytes, or null (not an image, or too large).</summary>
+    public static Bitmap? Decode(byte[] bytes)
+    {
+        try
+        {
+            using (var codec = SkiaSharp.SKCodec.Create(new SkiaSharp.SKMemoryStream(bytes)))
+                if (codec is null || (long)codec.Info.Width * codec.Info.Height > MaxPixels) return null;
+            using var stream = new MemoryStream(bytes);
+            return new Bitmap(stream);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { return null; } // not an image we can decode
+    }
+
     public static Bitmap? Load(string? baseDirectory, string path)
     {
-        if (Resolve(baseDirectory, path) is not { } full || !Extensions.Contains(Path.GetExtension(full).ToLowerInvariant())) return null;
+        if (Resolve(baseDirectory, path) is not { } full || !Extensions.Contains(Path.GetExtension(full).ToLowerInvariant())
+            || ElsewhereOnTheNetwork(full, baseDirectory)) return null;
         try
         {
             var info = new FileInfo(full);
             if (!info.Exists || info.Length > MaxFileSize) return null;
             if (Cache.TryGetValue(full, out var hit) && hit.Stamp == info.LastWriteTimeUtc) return hit.Bitmap;
-            Bitmap? bitmap;
-            try
-            {
-                using var stream = File.OpenRead(full);
-                bitmap = new Bitmap(stream);
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException) { bitmap = null; } // not an image we can decode
+            var bitmap = Decode(File.ReadAllBytes(full));
             Cache[full] = (info.LastWriteTimeUtc, bitmap);
             return bitmap;
         }

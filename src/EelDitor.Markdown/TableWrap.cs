@@ -428,8 +428,7 @@ public static class TableWrap
             if (render.IsHidden(i)) continue;
             if (line[i] == '\\' && i + 1 < end && line[i + 1] == '|') continue;
             var style = MdStyle.None;
-            foreach (var s in render.Styles)
-                if (i >= s.Start && i < s.End) style |= s.Style;
+            foreach (var s in render.StylesAt(i)) style |= s.Style;
             sb.Append(line[i]);
             styles.Add(style);
         }
