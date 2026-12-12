@@ -306,6 +306,28 @@ public partial class MainWindow
         return await SaveToAsync(doc, path);
     }
 
+    /// <summary>
+    /// Saving a document into its own file after another program changed the file, before the editor noticed (no
+    /// "changed on disk" bar yet): the change would be lost without a word, so it is asked about first. Cancel brings
+    /// up the bar (reload, compare, merge). A change the bar already announced was seen: saving then is the user's choice.
+    /// </summary>
+    private async Task<bool> ConfirmWritingOverOutsideChangeAsync(EditorDocument doc, string path)
+    {
+        if (doc.FilePath is not { } own || doc.LastKnownHash is null || !FolderFiles.PathComparer.Equals(own, Path.GetFullPath(path))) return true;
+        var stamp = FileMonitor.GetStamp(own);
+        if (!stamp.Exists || stamp.LastWriteUtc == doc.LastWriteTimeUtc && stamp.Length == doc.FileSize) return true;
+        string? hash = await Task.Run(() =>
+        {
+            try { return Convert.ToHexString(SHA1.HashData(File.ReadAllBytes(own))); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+        });
+        if (hash is null || hash == doc.LastKnownHash) return true;
+        if (await Dialogs.Ask(this, AppInfo.Name, Loc.T("Save.ChangedElsewhere", doc.FileName), Loc.T("Save.Mine"), Loc.T("Button.Cancel")) == 0)
+            return true;
+        await CheckDiskStateAsync(doc);
+        return false;
+    }
+
     /// <summary>Writes the document to <paramref name="path"/> (its own file, or another for "Save as").</summary>
     internal async Task<bool> SaveToAsync(EditorDocument doc, string path)
     {
@@ -315,6 +337,7 @@ public partial class MainWindow
             await Dialogs.Info(this, Loc.T("Menu.File.SaveAs"), Loc.T("Panel.FileAlreadyOpen"));
             return false;
         }
+        if (!await ConfirmWritingOverOutsideChangeAsync(doc, path)) return false;
         if (doc.IsHex) return await SaveBytesAsync(doc, path);
 
         if (!await ConfirmSavingConflictsAsync(doc)) return false;

@@ -127,6 +127,12 @@ test builds away from the running app's folder.
 - **External changes.** `FileMonitor` = one debounced `FileSystemWatcher` per directory + polling on window activation
   (watchers are unreliable on network drives and with rename-replace saves). Unmodified files reload automatically
   (setting, default on); modified ones show a bar (reload / keep mine / compare). Own saves are ignored.
+- **Saving never writes over a change the editor has not noticed yet.** Before a document is saved into its own file,
+  the file is compared with what the editor last read or wrote (time and size, then the hash); when another program
+  changed it and no "changed on disk" bar has said so yet, the user is asked first ("Save my version" / Cancel; Cancel
+  brings up the bar: reload, compare, merge). A change the bar already announced was seen: saving then asks nothing.
+  **Why:** Ctrl+S right after another program wrote the file (before the watcher or the window's activation noticed)
+  replaced that program's change without a word.
 - **Reload from disk** (F5, toolbar, file context menu) is undoable with Ctrl+Z.
 - **Work that takes a moment never takes the user's edits with it** (a review of what happens when the user acts while
   something is still going on):

@@ -437,6 +437,8 @@
   "Results.Title": "Search results",
   "Save.Unencodable": "Some characters cannot be saved in {0} (lines: {1}). Save as UTF-8?",
   "Save.UseUtf8": "Save as UTF-8",
+  "Save.ChangedElsewhere": "{0} was changed by another program after it was opened or last saved here. Save your version over that change?",
+  "Save.Mine": "Save my version",
   "Settings.AllFonts": "Also show proportional fonts",
   "Settings.Font": "Font",
   "Settings.FontSize": "Font size",

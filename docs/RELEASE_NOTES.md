@@ -6,6 +6,7 @@
 - **CHANGED:** A file opened from Explorer is shown at once, before the other files of the last session are read; they come while it can already be edited. The whole session is also read several times faster.
 - **CHANGED:** A Visual Studio project's files outside its folder keep their subfolders under one node ("..\Common" with its folders below), instead of a flat row of "..\Common\Text\Lines"-like entries.
 - **CHANGED:** A comparison of a file that is not open (a file of a commit in the git log, a file deleted from the work tree) no longer lies over the document shown before: no document is active while it is shown, and that document comes back when the comparison is closed (Ctrl+W also closes it).
+- **FIXED:** Saving a file that another program had just changed, before Eel-ditor noticed the change, wrote over it without a word; it asks first now, and Cancel shows the "changed on disk" bar (reload, compare, merge).
 - **FIXED:** Text typed while a file was being saved was marked saved though it was not in the file; closing the file then lost it without a question.
 - **FIXED:** Text typed while a file was being reloaded (a large one, changed by another program) was replaced; it is kept now, and the bar offers to reload or compare.
 - **FIXED:** A file opened twice while it was still being read (two clicks, or during the start) became two documents of one file.

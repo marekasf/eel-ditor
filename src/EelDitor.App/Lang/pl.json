@@ -437,6 +437,8 @@
   "Results.Title": "Wyniki wyszukiwania",
   "Save.Unencodable": "Niektórych znaków nie da się zapisać w kodowaniu {0} (linie: {1}). Zapisać w UTF-8?",
   "Save.UseUtf8": "Zapisz w UTF-8",
+  "Save.ChangedElsewhere": "Plik {0} został zmieniony przez inny program po otwarciu lub ostatnim zapisie. Zapisać Twoją wersję w miejsce tej zmiany?",
+  "Save.Mine": "Zapisz moją wersję",
   "Settings.AllFonts": "Pokaż też czcionki proporcjonalne",
   "Settings.Font": "Czcionka",
   "Settings.FontSize": "Rozmiar czcionki",

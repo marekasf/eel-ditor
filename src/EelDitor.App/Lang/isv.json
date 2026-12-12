@@ -437,6 +437,8 @@
   "Results.Title": "Rezultaty iskanja",
   "Save.Unencodable": "Někojih znakov ne jest možno zapisati v kodovanju {0} (redky: {1}). Zapisati v UTF-8?",
   "Save.UseUtf8": "Zapiši v UTF-8",
+  "Save.ChangedElsewhere": "Fajl {0} byl izměnjeny drugoju programoju po otvorjenju ili poslědnjem zapisanju. Zapisati tvoju verziju vměsto toj izměny?",
+  "Save.Mine": "Zapiši moju verziju",
   "Settings.AllFonts": "Pokaži takože proporcionalne fonty",
   "Settings.Font": "Font",
   "Settings.FontSize": "Razměr fonta",
