@@ -18,6 +18,7 @@ public static class ThreeWayMerge
         var theirLines = LineDiff.SplitLines(theirs);
         var mineEnds = Endings(mine);
         var theirEnds = Endings(theirs);
+        int baseLineCount = LineDiff.SplitLines(baseText).Length;
         string newLine = mineEnds.Concat(theirEnds).Concat(Endings(baseText)).FirstOrDefault(e => e.Length > 0) ?? "\n";
 
         var blocks = LineDiff.Compute(baseText, mine).Blocks.Select(b => (Block: b, Mine: true))
@@ -68,7 +69,7 @@ public static class ThreeWayMerge
                 output.Add(("=======", newLine));
                 FromTheirs(theirStart, theirCount);
                 Terminate(output, newLine);
-                output.Add((">>>>>>> " + theirsLabel, high < LineDiff.SplitLines(baseText).Length ? newLine : ""));
+                output.Add((">>>>>>> " + theirsLabel, high < baseLineCount ? newLine : ""));
             }
             mineShift += mineDelta;
             theirShift += theirDelta;

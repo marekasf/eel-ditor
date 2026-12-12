@@ -16,6 +16,7 @@ public static class InlineParser
     {
         // Pass 1: code spans and links are opaque to emphasis.
         var opaque = new List<(int Start, int End)>();
+        Dictionary<int, int>? closers = null; // of the brackets, found once (see Closers)
         int i = start;
         while (i < end)
         {
@@ -111,7 +112,7 @@ public static class InlineParser
                 continue;
             }
             if (c == '!' && i + 1 < end && line[i + 1] == '['
-                && TryParseLink(line, i + 1, end, out int altEnd, out int srcStart, out int srcEnd, out int imageEnd, image: true))
+                && TryParseLink(line, i + 1, end, ref closers, out int altEnd, out int srcStart, out int srcEnd, out int imageEnd, image: true))
             {
                 string target = line[srcStart..srcEnd].Trim();
                 if (target.StartsWith('<') && target.IndexOf('>') is int gt and > 0) target = target[1..gt]; // <path with spaces>
@@ -146,7 +147,7 @@ public static class InlineParser
                 i = labelEnd + 1;
                 continue;
             }
-            if (c == '[' && TryParseLink(line, i, end, out int textEnd, out int urlStart, out int urlEnd, out int linkEnd))
+            if (c == '[' && TryParseLink(line, i, end, ref closers, out int textEnd, out int urlStart, out int urlEnd, out int linkEnd))
             {
                 into.Hidden.Add(new HiddenRange(i, 1));
                 into.Hidden.Add(new HiddenRange(textEnd, linkEnd - textEnd));
@@ -443,34 +444,42 @@ public static class InlineParser
         return false;
     }
 
-    private static bool TryParseLink(string s, int open, int end, out int textEnd, out int urlStart, out int urlEnd, out int linkEnd, bool image = false)
+    private static bool TryParseLink(string s, int open, int end, ref Dictionary<int, int>? closers, out int textEnd, out int urlStart, out int urlEnd, out int linkEnd, bool image = false)
     {
         textEnd = urlStart = urlEnd = linkEnd = -1;
         if (!image && open > 0 && s[open - 1] == '!') return false; // handled as an image
-        int depth = 0;
-        for (int i = open; i < end; i++)
+        closers ??= Closers(s, open, end);
+        if (!closers.TryGetValue(open, out textEnd)) { textEnd = -1; return false; }
+        if ((!image && textEnd == open + 1) || textEnd + 1 >= end || s[textEnd + 1] != '(') return false;
+        if (textEnd + 2 < end && s[textEnd + 2] == ' ') return false;
+        if (!closers.TryGetValue(textEnd + 1, out int close)) return false;
+        urlStart = textEnd + 2;
+        urlEnd = close;
+        linkEnd = close + 1;
+        return true;
+    }
+
+    /// <summary>
+    /// The closing "]" of each "[" and ")" of each "(" from <paramref name="from"/> on, nested ones paired inside out
+    /// and backslash escapes skipped. One pass for the line: a scan from each bracket to its closer went to the end of
+    /// the line for every unclosed one, and a long line of them took seconds at each key press.
+    /// </summary>
+    private static Dictionary<int, int> Closers(string s, int from, int end)
+    {
+        var closers = new Dictionary<int, int>();
+        var brackets = new Stack<int>();
+        var parens = new Stack<int>();
+        for (int i = from; i < end; i++)
         {
-            char c = s[i];
-            if (c == '\\') { i++; continue; }
-            if (c == '[') depth++;
-            else if (c == ']' && --depth == 0) { textEnd = i; break; }
-        }
-        if (textEnd < 0 || (!image && textEnd == open + 1) || textEnd + 1 >= end || s[textEnd + 1] != '(') return false;
-        int paren = 0;
-        for (int i = textEnd + 1; i < end; i++)
-        {
-            char c = s[i];
-            if (c == '\\') { i++; continue; }
-            if (c == '(') paren++;
-            else if (c == ')' && --paren == 0)
+            switch (s[i])
             {
-                urlStart = textEnd + 2;
-                urlEnd = i;
-                linkEnd = i + 1;
-                return true;
+                case '\\': i++; break;
+                case '[': brackets.Push(i); break;
+                case ']' when brackets.Count > 0: closers[brackets.Pop()] = i; break;
+                case '(': parens.Push(i); break;
+                case ')' when parens.Count > 0: closers[parens.Pop()] = i; break;
             }
-            else if (c == ' ' && paren == 1 && i == textEnd + 2) return false;
         }
-        return false;
+        return closers;
     }
 }

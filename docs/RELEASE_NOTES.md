@@ -6,6 +6,9 @@
 - **CHANGED:** A file opened from Explorer is shown at once, before the other files of the last session are read; they come while it can already be edited. The whole session is also read several times faster.
 - **CHANGED:** A Visual Studio project's files outside its folder keep their subfolders under one node ("..\Common" with its folders below), instead of a flat row of "..\Common\Text\Lines"-like entries.
 - **CHANGED:** A comparison of a file that is not open (a file of a commit in the git log, a file deleted from the work tree) no longer lies over the document shown before: no document is active while it is shown, and that document comes back when the comparison is closed (Ctrl+W also closes it).
+- **FIXED:** Comparing two very different files was slow and froze the window: 13 s for two files of 40 000 lines, now a fraction of a second. Merging with many conflicts and the word comparison of a much rewritten block were slow the same way.
+- **FIXED:** Deeply nested text closed the program without saving a backup of unsaved work: a formula of some thousands of `{`, a Markdown line of thousands of `>` or `- ` in the preview, a paste of HTML nested thousands deep.
+- **FIXED:** A long Markdown line with many unclosed `[` made each key press take seconds.
 - **FIXED:** In regular expressions, `$` did not match at the ends of lines of a Windows (CRLF) file, and `.` took the line break's "\r": `;$` found nothing, and replacing `$` or `^(.*)` split the line breaks. Lines end at "\r\n", "\n" or "\r" now.
 - **FIXED:** Saving a file with two names (a hard link) changed it under the saved name only; a file opened through a symbolic link was replaced by a plain file. Both keep their links now.
 - **FIXED:** A regular expression that took too long in "Replace all" or "Find all" showed the "unexpected error" window; the bar or the Find window says it took too long now.

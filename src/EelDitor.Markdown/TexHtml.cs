@@ -116,8 +116,28 @@ public static class TexHtml
             return sb.ToString();
         }
 
+        /// <summary>
+        /// Groups and arguments nested deeper than this (no formula is) are shown as written: each level is a call,
+        /// and some thousands of "{" overflowed the stack, which ends the process with unsaved work in it.
+        /// </summary>
+        private const int MaxDepth = 100;
+        private int _depth;
+
         /// <summary>One atom: a group, a command with its arguments, a run of letters, or one character.</summary>
         private string Atom()
+        {
+            if (_depth >= MaxDepth)
+            {
+                string rest = s[_i..];
+                _i = s.Length;
+                return Encode(rest);
+            }
+            _depth++;
+            try { return AtomInside(); }
+            finally { _depth--; }
+        }
+
+        private string AtomInside()
         {
             while (_i < s.Length && char.IsWhiteSpace(s[_i])) _i++;    // spaces do not count in math
             if (_i >= s.Length) return "";

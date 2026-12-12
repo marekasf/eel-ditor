@@ -219,6 +219,8 @@ public static class HtmlParser
                 case "thead" or "tbody" or "tfoot": CloseOpen(["thead", "tbody", "tfoot"], ["table"]); break;
                 case "option": CloseOpen(["option"], ["select", "datalist", "optgroup"]); break;
             }
+            bool opens = !Void.Contains(tag) && !selfClosing && !RawText.Contains(tag);
+            if (opens && stack.Count >= MaxDepth) stack.RemoveAt(stack.Count - 1); // deeper: a sibling of the deepest
             Current().Add(element);
             if (Void.Contains(tag) || selfClosing) continue;
             if (RawText.Contains(tag))
@@ -235,6 +237,13 @@ public static class HtmlParser
         FlushText();
         return root;
     }
+
+    /// <summary>
+    /// An element that would open deeper than this is a sibling of the deepest one instead (nothing is lost). The
+    /// readers of the tree walk it by recursion, and a clipboard of some thousands of nested tags overflowed the stack,
+    /// which ends the process with the unsaved work in it.
+    /// </summary>
+    public const int MaxDepth = 256;
 
     private static bool IsNameChar(char c) => char.IsAsciiLetterOrDigit(c) || c is '-' or ':' or '_';
 

@@ -98,9 +98,20 @@ public static partial class MarkdownHtml
 
     private static string SourceLine(int? line) => line is int n ? $" data-source-line=\"{n}\"" : "";
 
+    /// <summary>
+    /// Quotes and lists nested deeper than this (no document is) are shown as written: each level is a call, and a line
+    /// of some thousands of "&gt;" or "- " overflowed the stack, which ends the process with the unsaved work in it.
+    /// </summary>
+    private const int MaxNesting = 32;
+
     private static void Blocks(string[] lines, MarkdownDocument model, StringBuilder sb, List<(string, string)> footnotes,
-        int? firstSourceLine = null)
+        int? firstSourceLine = null, int depth = 0)
     {
+        if (depth > MaxNesting)
+        {
+            sb.Append("<p>").Append(WebUtility.HtmlEncode(string.Join("\n", lines))).Append("</p>\n");
+            return;
+        }
         int i = 0;
         while (i < lines.Length)
         {
@@ -205,7 +216,7 @@ public static partial class MarkdownHtml
                 }
                 var quoted = inner.ToArray();
                 sb.Append("<blockquote").Append(SourceLine(quoteStart)).Append(">\n");
-                Blocks(quoted, MarkdownDocument.Parse(string.Join("\n", quoted)), sb, footnotes, quoteStart);
+                Blocks(quoted, MarkdownDocument.Parse(string.Join("\n", quoted)), sb, footnotes, quoteStart, depth + 1);
                 sb.Append("</blockquote>\n");
                 continue;
             }
@@ -218,7 +229,7 @@ public static partial class MarkdownHtml
             }
             if (ListItemRegex().IsMatch(line))
             {
-                i = List(lines, model, i, sb, footnotes, firstSourceLine);
+                i = List(lines, model, i, sb, footnotes, firstSourceLine, depth);
                 continue;
             }
 
@@ -275,7 +286,7 @@ public static partial class MarkdownHtml
     }
 
     /// <summary>A list (with nested lists, by indentation) starting at line <paramref name="i"/>; returns the line after it.</summary>
-    private static int List(string[] lines, MarkdownDocument model, int i, StringBuilder sb, List<(string, string)> footnotes, int? firstSourceLine)
+    private static int List(string[] lines, MarkdownDocument model, int i, StringBuilder sb, List<(string, string)> footnotes, int? firstSourceLine, int depth)
     {
         var roots = new List<Item>();
         var stack = new List<Item>();
@@ -296,6 +307,7 @@ public static partial class MarkdownHtml
                 };
                 item.Lines.Add(line[m.Length..]);
                 while (stack.Count > 0 && stack[^1].Indent >= indent) stack.RemoveAt(stack.Count - 1);
+                if (stack.Count >= MaxNesting) stack.RemoveAt(stack.Count - 1); // deeper: a sibling of the deepest
                 if (stack.Count == 0) roots.Add(item); else stack[^1].Children.Add(item);
                 stack.Add(item);
                 blank = false;
@@ -312,11 +324,11 @@ public static partial class MarkdownHtml
             }
             break;
         }
-        Items(roots, sb, footnotes);
+        Items(roots, sb, footnotes, depth + 1);
         return i;
     }
 
-    private static void Items(List<Item> items, StringBuilder sb, List<(string, string)> footnotes)
+    private static void Items(List<Item> items, StringBuilder sb, List<(string, string)> footnotes, int depth)
     {
         int k = 0;
         while (k < items.Count)
@@ -344,8 +356,8 @@ public static partial class MarkdownHtml
                         if (n > 0) sb.Append('\n');
                         sb.Append(Inline(inner[n], innerModel.GetLine(n), 0, inner[n].TrimEnd().Length));
                     }
-                else Blocks(inner, innerModel, sb, footnotes);
-                if (item.Children.Count > 0) { sb.Append('\n'); Items(item.Children, sb, footnotes); }
+                else Blocks(inner, innerModel, sb, footnotes, depth: depth);
+                if (item.Children.Count > 0) { sb.Append('\n'); Items(item.Children, sb, footnotes, depth + 1); }
                 sb.Append("</li>\n");
             }
             sb.Append(ordered ? "</ol>\n" : "</ul>\n");

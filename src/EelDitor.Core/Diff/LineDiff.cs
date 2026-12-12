@@ -108,13 +108,15 @@ public static class LineDiff
         var oldLines = SplitLines(oldText);
         var newLines = SplitLines(newText);
         var differ = new Differ();
-        var result = differ.CreateDiffs(string.Join('\n', oldLines), string.Join('\n', newLines), ignoreWhitespace, false, new LineChunker());
+        var lineBlocks = ignoreWhitespace
+            ? SharedItemsDiff.Compute(oldLines.Select(Squeeze).ToArray(), newLines.Select(Squeeze).ToArray())
+            : SharedItemsDiff.Compute(oldLines, newLines);
 
         var blocks = new List<DiffBlock>();
-        foreach (var b in result.DiffBlocks)
+        foreach (var b in lineBlocks)
         {
-            var kind = b.DeleteCountA == 0 ? DiffKind.Inserted : b.InsertCountB == 0 ? DiffKind.Deleted : DiffKind.Modified;
-            blocks.Add(new DiffBlock(kind, b.DeleteStartA, b.DeleteCountA, b.InsertStartB, b.InsertCountB));
+            var kind = b.OldCount == 0 ? DiffKind.Inserted : b.NewCount == 0 ? DiffKind.Deleted : DiffKind.Modified;
+            blocks.Add(new DiffBlock(kind, b.OldStart, b.OldCount, b.NewStart, b.NewCount));
         }
         Func<string, string, bool> same = ignoreWhitespace
             ? (a, b) => string.Equals(Squeeze(a), Squeeze(b), StringComparison.Ordinal)

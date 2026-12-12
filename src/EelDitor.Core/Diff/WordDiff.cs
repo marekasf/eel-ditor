@@ -109,10 +109,11 @@ public static class WordDiff
             else
             {
                 int blockLine = b.NewStart;
+                var positions = new Positions(newBlock);
                 AppendWordDiff(oldBlock, newBlock, Mark, s => sb.Append(s), (from, to, oldText) =>
                 {
-                    var (l0, c0) = Position(newBlock, from);
-                    var (l1, c1) = Position(newBlock, to);
+                    var (l0, c0) = positions.At(from);
+                    var (l1, c1) = positions.At(to);
                     current = new WordRevert(null, blockLine + l0, c0, blockLine + l1, c1, oldText);
                 });
             }
@@ -148,13 +149,20 @@ public static class WordDiff
         return joined[..start] + r.OldText + joined[end..];
     }
 
-    /// <summary>The line (from 0) and column of an offset in a block of lines joined with "\n".</summary>
-    private static (int Line, int Column) Position(string block, int offset)
+    /// <summary>
+    /// The line (from 0) and column of offsets in a block of lines joined with "\n", asked in order: each question goes
+    /// on from the last (counted from the start each time, a block of many changes took time by their square).
+    /// </summary>
+    private sealed class Positions(string block)
     {
-        int line = 0, lineStart = 0;
-        for (int i = 0; i < offset && i < block.Length; i++)
-            if (block[i] == '\n') { line++; lineStart = i + 1; }
-        return (line, offset - lineStart);
+        private int _scanned, _line, _lineStart;
+
+        public (int Line, int Column) At(int offset)
+        {
+            for (; _scanned < offset && _scanned < block.Length; _scanned++)
+                if (block[_scanned] == '\n') { _line++; _lineStart = _scanned + 1; }
+            return (_line, offset - _lineStart);
+        }
     }
 
     /// <param name="revert">Called before each change's runs are marked: the change's range in the new block and the
@@ -165,19 +173,18 @@ public static class WordDiff
         var chunker = new WhitespaceChunker();
         var oldTokens = chunker.Chunk(oldBlock);
         var newTokens = chunker.Chunk(newBlock);
-        var diff = new Differ().CreateDiffs(oldBlock, newBlock, false, false, chunker);
-        int ni = 0;
-        foreach (var d in diff.DiffBlocks)
+        int ni = 0, from = 0; // from: where newTokens[ni] starts in the new block
+        foreach (var d in SharedItemsDiff.Compute(oldTokens, newTokens))
         {
-            for (; ni < d.InsertStartB; ni++) plain(newTokens[ni]);
+            for (; ni < d.NewStart; ni++) { plain(newTokens[ni]); from += newTokens[ni].Length; }
             // Removed words; whitespace around them is not marked (git does the same).
-            string removed = string.Concat(oldTokens.Skip(d.DeleteStartA).Take(d.DeleteCountA));
-            string added = string.Concat(newTokens.Skip(d.InsertStartB).Take(d.InsertCountB));
-            int from = newTokens.Take(d.InsertStartB).Sum(t => t.Length);
+            string removed = string.Concat(oldTokens.Skip(d.OldStart).Take(d.OldCount));
+            string added = string.Concat(newTokens.Skip(d.NewStart).Take(d.NewCount));
             revert(from, from + added.Length, removed);
             EmitTrimmed(removed, WordChange.Deleted, mark, plain, keepWhitespace: false);
             EmitTrimmed(added, WordChange.Inserted, mark, plain, keepWhitespace: true);
-            ni = d.InsertStartB + d.InsertCountB;
+            ni = d.NewStart + d.NewCount;
+            from += added.Length;
         }
         for (; ni < newTokens.Count; ni++) plain(newTokens[ni]);
     }

@@ -668,6 +668,16 @@ diff-friendly mode.
   with the first new one whatever they were, and the marked character changes were nonsense (user's report). An
   inserted or deleted block that could equally stand a line higher or lower is moved to where its edges are blank
   lines (git's slider heuristic): a new method ends with its own blank line, not the previous method's `}`.
+- **Lines (and words) found on one side only are left out before the diff** (GNU diff's first step,
+  `SharedItemsDiff`): they can pair with nothing, so the longest common part is the same, but Myers takes time by the
+  number of differences, and two very different files of 40 000 lines took 13 s on the UI thread. The word comparison
+  and the merge use the same; positions in a block are counted on from the last one, not from its start.
+- **Nesting has a depth.** Parsers that recurse (TeX formulas, the preview's quotes and lists, the HTML tree of a
+  paste) stop at a depth no real text reaches (TeX 100 levels, quotes/lists 32, HTML 256): deeper TeX is shown as
+  written, a deeper list item or HTML element becomes a sibling of the deepest. **Why:** some thousands of `{`, `>`
+  or `<div>` overflowed the stack, and a stack overflow ends the process without a backup of the unsaved work.
+- **Pairs of brackets are found in one pass** (`InlineParser.Closers`): a scan from each `[` to its `]` went to the end
+  of the line for every unclosed one, a line of them took seconds at each key press.
 - **F7 / Shift+F7 stop at the last and the first change** (the status bar says so) instead of wrapping around: in a long
   review a jump back to the top lost one's place (user's decision).
 - **Refresh (F5 while comparing; Compare menu, toolbar)**, WinMerge's: what the comparison was made of is read again
