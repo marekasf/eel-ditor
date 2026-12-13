@@ -622,7 +622,7 @@ public partial class MainWindow : Window
     /// </summary>
     private Task OpenLinkAsync(string url, EditorDocument from) => OpenLinkAsync(url, from.DirectoryPath);
 
-    private async Task OpenLinkAsync(string url, string? directory)
+    internal async Task OpenLinkAsync(string url, string? directory)
     {
         url = url.Trim().Trim('<', '>');
         if (url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
@@ -636,7 +636,13 @@ public partial class MainWindow : Window
         int hash = path.IndexOf('#');
         if (hash >= 0) path = path[..hash];
         if (path.Length == 0) return; // an anchor in this file
-        if (EelDitor.App.Editor.ImageCache.Resolve(directory, path) is { } full && File.Exists(full))
+        var resolved = EelDitor.App.Editor.ImageCache.Resolve(directory, path);
+        // A link's address is hidden in the formatted text: before Windows connects to another computer (and offers it
+        // the user's sign-in, already by looking whether the file is there), the user is asked.
+        if (resolved is not null && EelDitor.App.Editor.ImageCache.ElsewhereOnTheNetwork(resolved, directory)
+            && await Dialogs.Ask(this, AppInfo.Name, Loc.T("Link.OtherComputer", resolved), Loc.T("Button.Continue"), Loc.T("Button.Cancel")) != 0)
+            return;
+        if (resolved is { } full && File.Exists(full))
             await OpenFileByUserAsync(full);
         else SetStatusMessage(Loc.T("Link.NotFound", url));
     }

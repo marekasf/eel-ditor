@@ -774,9 +774,90 @@ public static class GitService
     public static Task<Result> Run(string workingDirectory, IReadOnlyList<string> args, CancellationToken ct) =>
         Task.Run(() => RunCore(workingDirectory, args, ct), ct);
 
-    private static async Task<Result> RunCore(string workingDirectory, IReadOnlyList<string> args, CancellationToken ct)
+    /// <summary>Git where it is installed (see <see cref="Files.Executables"/>); by name where PATH has none (it then fails to start).</summary>
+    private static readonly Lazy<string> GitPath = new(() => Files.Executables.Find(OperatingSystem.IsWindows() ? "git.exe" : "git") ?? "git");
+
+    /// <summary>
+    /// A repository's own configuration (.git/config, which a folder from an archive or a download brings with it) can
+    /// name programs that git runs by itself: core.fsmonitor at every status, filter.*.clean on reading changed files,
+    /// diff.*.textconv and diff.*.command for every diff, blame and show. The editor runs status and diff on its own
+    /// when a file is opened, so opening a file of such a folder ran its program. They are not run: fsmonitor is off
+    /// (it only makes status faster), the repository's filters are emptied (but git-lfs, which "git lfs install --local"
+    /// writes there), and diffs are made without external programs and text conversion (the editor reads raw diffs).
+    /// The user's own configuration (global, system) is trusted as it is.
+    /// </summary>
+    private static async Task<List<string>> GuardsFor(string workingDirectory, CancellationToken ct)
     {
-        var psi = new ProcessStartInfo("git")
+        var guards = new List<string> { "-c", "core.fsmonitor=false" };
+        var (inRepository, config) = RepositoryConfigFile(workingDirectory);
+        if (!inRepository) return guards;
+        var stamp = config is not null && File.Exists(config) ? File.GetLastWriteTimeUtc(config) : DateTime.MinValue;
+        if (config is not null && RepositoryGuards.TryGetValue(config, out var known) && known.Stamp == stamp) return [.. guards, .. known.Guards];
+
+        var local = new List<string>();
+        var psi = StartInfo(workingDirectory, ["config", "--null", "--list", "--show-scope", "--includes"]);
+        using (var p = Process.Start(psi) ?? throw new InvalidOperationException("git"))
+        {
+            var errors = p.StandardError.ReadToEndAsync(ct);
+            string output = await p.StandardOutput.ReadToEndAsync(ct).ConfigureAwait(false);
+            await errors.ConfigureAwait(false);
+            await p.WaitForExitAsync(ct).ConfigureAwait(false);
+            // "scope NUL key LF value NUL" for each entry.
+            var parts = output.Split('\0');
+            for (int i = 0; i + 1 < parts.Length; i += 2)
+            {
+                string scope = parts[i], entry = parts[i + 1];
+                if (scope is not ("local" or "worktree")) continue;
+                int newline = entry.IndexOf('\n');
+                string key = newline >= 0 ? entry[..newline] : entry;
+                string value = newline >= 0 ? entry[(newline + 1)..] : "";
+                if (!key.StartsWith("filter.", StringComparison.OrdinalIgnoreCase)) continue;
+                int last = key.LastIndexOf('.');
+                string variable = key[(last + 1)..].ToLowerInvariant();
+                if (variable is not ("clean" or "smudge" or "process")) continue;
+                if (value.TrimStart().StartsWith("git-lfs ", StringComparison.Ordinal) || value.TrimStart().StartsWith("git lfs ", StringComparison.Ordinal)) continue;
+                local.AddRange(["-c", key + "=", "-c", key[..last] + ".required=false"]);
+            }
+        }
+        if (config is not null) RepositoryGuards[config] = (stamp, local);
+        return [.. guards, .. local];
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime Stamp, List<string> Guards)> RepositoryGuards =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Whether <paramref name="directory"/> is in a repository, and its .git/config (null for a worktree, whose .git is
+    /// a file: asked each time).
+    /// </summary>
+    private static (bool InRepository, string? Config) RepositoryConfigFile(string directory)
+    {
+        try
+        {
+            for (var dir = new DirectoryInfo(directory); dir is not null; dir = dir.Parent)
+            {
+                string git = Path.Combine(dir.FullName, ".git");
+                if (Directory.Exists(git)) return (true, Path.Combine(git, "config"));
+                if (File.Exists(git)) return (true, null);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return (true, null); }
+        return (false, null);
+    }
+
+    /// <summary>Flags of a diff-making command for no external program and no text conversion, after its name.</summary>
+    private static IReadOnlyList<string> WithoutDiffPrograms(IReadOnlyList<string> args)
+    {
+        int at = args.Count > 0 && args[0] is "diff" or "log" or "show" or "blame" ? 1
+            : args.Count > 1 && args[0] == "stash" && args[1] == "show" ? 2 : -1;
+        if (at < 0) return args;
+        string[] flags = args[0] == "blame" ? ["--no-textconv"] : ["--no-ext-diff", "--no-textconv"];
+        return [.. args.Take(at), .. flags, .. args.Skip(at)];
+    }
+
+    private static ProcessStartInfo StartInfo(string workingDirectory, IEnumerable<string> args)
+    {
+        var psi = new ProcessStartInfo(GitPath.Value)
         {
             WorkingDirectory = workingDirectory,
             RedirectStandardOutput = true,
@@ -784,16 +865,20 @@ public static class GitService
             UseShellExecute = false,
             CreateNoWindow = true,
             StandardErrorEncoding = Encoding.UTF8,
+            StandardOutputEncoding = Encoding.UTF8,
         };
-        psi.ArgumentList.Add("-c");
-        psi.ArgumentList.Add("core.quotepath=off");
-        psi.ArgumentList.Add("--no-pager");
         foreach (var a in args) psi.ArgumentList.Add(a);
         psi.Environment["GIT_OPTIONAL_LOCKS"] = "0"; // status must not take the index lock
         psi.Environment["GIT_TERMINAL_PROMPT"] = "0"; // never wait for a password on a hidden console (push)
         psi.Environment["LC_ALL"] = "C";
         psi.Environment["GIT_EDITOR"] = ":"; // keep git's own message; no editor may open from a hidden process
+        return psi;
+    }
 
+    private static async Task<Result> RunCore(string workingDirectory, IReadOnlyList<string> args, CancellationToken ct)
+    {
+        var guards = await GuardsFor(workingDirectory, ct).ConfigureAwait(false);
+        var psi = StartInfo(workingDirectory, [.. guards, "-c", "core.quotepath=off", "--no-pager", .. WithoutDiffPrograms(args)]);
         using var p = Process.Start(psi) ?? throw new InvalidOperationException("git");
         try { p.PriorityClass = ProcessPriorityClass.BelowNormal; } catch (Exception) { }
         using var ms = new MemoryStream();

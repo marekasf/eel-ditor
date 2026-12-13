@@ -804,7 +804,8 @@ public partial class MainWindow
                 if (FindOnPath("wt.exe") is { } wt)
                     Process.Start(new ProcessStartInfo(wt) { ArgumentList = { "-d", directory }, UseShellExecute = false });
                 else
-                    Process.Start(new ProcessStartInfo("powershell.exe") { WorkingDirectory = directory, UseShellExecute = true });
+                    Process.Start(new ProcessStartInfo(EelDitor.Core.Files.Executables.System(Path.Combine("WindowsPowerShell", "v1.0", "powershell.exe")))
+                        { WorkingDirectory = directory, UseShellExecute = true });
             }
             else if (OperatingSystem.IsMacOS())
                 Process.Start(new ProcessStartInfo("open") { ArgumentList = { "-a", "Terminal", directory } });
@@ -819,15 +820,7 @@ public partial class MainWindow
 
     private static string? FindOnPath(string exe)
     {
-        foreach (var dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
-        {
-            try
-            {
-                string candidate = Path.Combine(dir.Trim('"'), exe);
-                if (File.Exists(candidate)) return candidate;
-            }
-            catch (ArgumentException) { }
-        }
+        if (EelDitor.Core.Files.Executables.Find(exe) is { } found) return found;
         string apps = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WindowsApps", exe);
         return File.Exists(apps) ? apps : null;
     }

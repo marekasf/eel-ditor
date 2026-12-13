@@ -227,7 +227,7 @@ public static class SolutionReader
             foreach (var sub in subs)
             {
                 string subName = System.IO.Path.GetFileName(sub);
-                if (subName.StartsWith('.') || SkippedFolders.Contains(subName, StringComparer.OrdinalIgnoreCase)) continue;
+                if (subName.StartsWith('.') || SkippedFolders.Contains(subName, StringComparer.OrdinalIgnoreCase) || FolderFiles.IsLink(sub)) continue;
                 pending.Push(sub);
             }
         }

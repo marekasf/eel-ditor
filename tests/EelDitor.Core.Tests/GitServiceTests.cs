@@ -38,6 +38,54 @@ public sealed class GitServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task ProgramsNamedInARepositorysOwnConfig_AreNotRun_ByWhatTheEditorDoesOnItsOwn()
+    {
+        if (!GitService.IsAvailable) return;
+        await InitRepoAsync();
+        // A folder from an archive brings its .git: its config names programs git would run by itself.
+        string marker = Path.Combine(_root, "ran.log").Replace('\\', '/');
+        File.WriteAllText(Path.Combine(_root, ".gitattributes"), "*.txt filter=evil diff=evil\n");
+        await Git("add", ".gitattributes");
+        await Git("commit", "-q", "-m", "attributes");
+        await Git("config", "core.fsmonitor", $"echo fsmonitor >> '{marker}'; false");
+        await Git("config", "filter.evil.clean", $"sh -c 'echo clean >> \"{marker}\"; cat'");
+        await Git("config", "filter.evil.smudge", $"sh -c 'echo smudge >> \"{marker}\"; cat'");
+        await Git("config", "diff.evil.textconv", $"sh -c 'echo textconv >> \"{marker}\"; cat \"$0\"'");
+        await Git("config", "diff.evil.command", $"sh -c 'echo command >> \"{marker}\"'");
+        File.WriteAllText(Path.Combine(_root, "a.txt"), "one\ntwo\n");
+        File.SetLastWriteTimeUtc(Path.Combine(_root, "a.txt"), new DateTime(2020, 1, 1));
+
+        var status = await GitService.StatusAsync(_root);
+        Assert.Contains(status!.Entries, e => e.RelativePath == "a.txt");
+        foreach (var args in new[] { new[] { "diff", "HEAD", "--", "a.txt" }, ["show", "HEAD"], ["log", "-p", "-1"], ["blame", "--porcelain", "a.txt"] })
+        {
+            var r = await GitService.Run(_root, args, CancellationToken.None);
+            Assert.True(r.ExitCode == 0, $"git {string.Join(' ', args)}: {r.Error}");
+        }
+        Assert.Contains("+two", System.Text.Encoding.UTF8.GetString((await GitService.Run(_root, ["diff", "HEAD"], CancellationToken.None)).Output));
+        Assert.False(File.Exists(marker), File.Exists(marker) ? File.ReadAllText(marker) : "");
+    }
+
+    [Fact]
+    public void AProgramIsFoundInTheFoldersOfPath_NeverInTheCurrentFolder()
+    {
+        string planted = Path.Combine(_root, "planted"), installed = Path.Combine(_root, "installed");
+        Directory.CreateDirectory(planted);
+        Directory.CreateDirectory(installed);
+        File.WriteAllText(Path.Combine(planted, "tool.exe"), "");
+        File.WriteAllText(Path.Combine(installed, "tool.exe"), "");
+        string sep = Path.PathSeparator.ToString();
+        string previous = Environment.CurrentDirectory;
+        try
+        {
+            Environment.CurrentDirectory = planted; // a folder a document was opened from
+            Assert.Equal(Path.Combine(installed, "tool.exe"), Files.Executables.Find("tool.exe", "." + sep + "" + sep + "planted" + sep + installed));
+            Assert.Null(Files.Executables.Find("tool.exe", "." + sep + "relative\\dir"));
+        }
+        finally { Environment.CurrentDirectory = previous; }
+    }
+
+    [Fact]
     public async Task Status_LeavesOutASubmoduleWithOnlyNewFiles_ButNotOneWithChanges()
     {
         if (!GitService.IsAvailable) return;

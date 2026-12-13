@@ -477,7 +477,7 @@ public partial class MainWindow
         try
         {
             if (OperatingSystem.IsWindows())
-                Process.Start(new ProcessStartInfo("explorer.exe", isDirectory ? $"\"{path}\"" : $"/select,\"{path}\"") { UseShellExecute = false });
+                Process.Start(new ProcessStartInfo(EelDitor.Core.Files.Executables.System("explorer.exe"), isDirectory ? $"\"{path}\"" : $"/select,\"{path}\"") { UseShellExecute = false });
             else if (OperatingSystem.IsMacOS())
                 Process.Start("open", isDirectory ? new[] { path } : ["-R", path]);
             else

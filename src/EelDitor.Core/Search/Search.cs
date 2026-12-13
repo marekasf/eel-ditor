@@ -275,6 +275,7 @@ public static class FileSearch
                 string name = Path.GetFileName(d);
                 if (exclude.Any(r => r.IsMatch(name))) continue;
                 if (!options.IncludeHidden && IsHidden(d, name)) continue;
+                if (Files.FolderFiles.IsLink(d)) continue;
                 pending.Push(d);
             }
         }

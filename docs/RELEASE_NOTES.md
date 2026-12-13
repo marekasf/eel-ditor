@@ -6,6 +6,11 @@
 - **CHANGED:** A file opened from Explorer is shown at once, before the other files of the last session are read; they come while it can already be edited. The whole session is also read several times faster.
 - **CHANGED:** A Visual Studio project's files outside its folder keep their subfolders under one node ("..\Common" with its folders below), instead of a flat row of "..\Common\Text\Lines"-like entries.
 - **CHANGED:** A comparison of a file that is not open (a file of a commit in the git log, a file deleted from the work tree) no longer lies over the document shown before: no document is active while it is shown, and that document comes back when the comparison is closed (Ctrl+W also closes it).
+- **FIXED:** Opening a file of a folder that came with a git repository (from an archive, a download) could run a program named in that repository's configuration (core.fsmonitor, filters, diff drivers): Eel-ditor runs git status and diff by itself. Such programs are not run now; the user's own git configuration applies as before.
+- **FIXED:** A git.exe (or explorer.exe, powershell.exe) put in the folder a document was opened from could be started in place of the real program.
+- **FIXED:** A folder link (junction) to a folder above made opening a Visual Studio project or a search in files run without end; a link to another folder took its files in, and "Replace in files" changed them. Links in a folder are not followed now.
+- **FIXED:** On a computer shared by several users, another user could receive the paths of the files opened with Eel-ditor (through the channel a second start hands its files over with).
+- **FIXED:** A Ctrl+click on a Markdown link to another computer (`\\server\share\…`) connected to it at once; Eel-ditor asks first now.
 - **FIXED:** A Markdown file could make Eel-ditor connect to another computer and offer it the Windows credentials: an image written as `\\server\share\x.png` or `file://server/…` was loaded as soon as the file was shown. Images on other computers are not loaded now (those on the document's own share are).
 - **FIXED:** An exported HTML or PDF page kept `javascript:` links and images on other computers from the Markdown; they are left out now.
 - **FIXED:** An image file stating an enormous size (a few kilobytes saying 100 000 × 100 000 pixels) closed the program; such images are not decoded.

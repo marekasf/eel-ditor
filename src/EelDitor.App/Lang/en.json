@@ -227,6 +227,7 @@
   "Info.ShowWordDiff": "Show word diff",
   "Info.Unify": "Convert all to {0}",
   "Link.NotFound": "The linked file was not found: {0}",
+  "Link.OtherComputer": "The link leads to another computer: {0}. Windows will send it your sign-in data. Open it?",
   "Md.Cleared": "Formatting removed: {0}",
   "Md.ClearedSkipped": "Formatting removed: {0}; left as they are: {1} (the change would alter what the text shows)",
   "Md.StyleSkipped": "Skipped parts that cannot be formatted this way without changing the text or the table: {0}.",

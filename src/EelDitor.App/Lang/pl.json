@@ -227,6 +227,7 @@
   "Info.ShowWordDiff": "Pokaż różnice słów",
   "Info.Unify": "Ujednolij do {0}",
   "Link.NotFound": "Nie znaleziono pliku z odnośnika: {0}",
+  "Link.OtherComputer": "Odnośnik prowadzi do innego komputera: {0}. Windows wyśle mu dane Twojego logowania. Otworzyć?",
   "Md.Cleared": "Usunięte formatowanie: {0}",
   "Md.ClearedSkipped": "Usunięte formatowanie: {0}; bez zmian: {1} (zmiana zmieniłaby wyświetlany tekst)",
   "Md.StyleSkipped": "Pominięto fragmenty, których nie da się tak sformatować bez zmiany tekstu lub tabeli: {0}.",

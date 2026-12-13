@@ -31,9 +31,8 @@ public static class PdfExport
         }
         else
         {
-            foreach (var dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
-                foreach (var name in new[] { "microsoft-edge", "google-chrome", "google-chrome-stable", "chromium", "chromium-browser" })
-                    candidates.Add(Path.Combine(dir, name));
+            foreach (var name in new[] { "microsoft-edge", "google-chrome", "google-chrome-stable", "chromium", "chromium-browser" })
+                if (EelDitor.Core.Files.Executables.Find(name) is { } found) candidates.Add(found);
         }
         return candidates.FirstOrDefault(File.Exists);
     }

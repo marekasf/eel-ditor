@@ -681,6 +681,22 @@ diff-friendly mode.
   offer the user's NTLM credentials. An image is decoded only up to 64 million pixels (the size is read from the
   header first): a small file can say 100 000 × 100 000 and the out-of-memory error ends the process. The exported
   page writes no `javascript:`/`vbscript:`/`data:` link and no image of another computer (`MarkdownHtml.SafeUrl`).
+- **A repository's own configuration names no program git runs for the editor.** A folder from an archive brings
+  its .git, and the editor runs status and diff by itself when a file is opened: `core.fsmonitor`, `filter.*.clean`
+  and `diff.*.textconv/command` there ran their programs. Every git call has `core.fsmonitor=false`, the filters
+  defined in the repository's scope (local, worktree; read with `git config --show-scope`) emptied, git-lfs's
+  excepted, and diff-making commands `--no-ext-diff --no-textconv` (`GitService.GuardsFor`). The user's own
+  (global, system) configuration is trusted. Not covered: hooks, which git runs on the commits, checkouts and merges
+  the user asks for (as every git client), and the configuration of submodules.
+- **Programs are started by their full path** (`Executables`): git and the terminal from the folders of PATH given in
+  full, PowerShell and Explorer from Windows' folders. By name alone Windows (and .NET) looks in the current folder
+  first, which can be a folder a document was opened from.
+- **Walks of a folder do not go through links** (`FolderFiles.IsLink`: the file tree, a solution's project folders,
+  search and replace in files): a junction to a folder above made the walk endless, one elsewhere took outside files in.
+- **The single-instance pipe is the user's own** (`PipeOptions.CurrentUserOnly` on both ends): its name is
+  predictable, and another user of the computer could take it first and be given the paths of opened files.
+- **A link to another computer is opened after a question**: its address is hidden in the formatted text, and
+  Windows connects (and offers the user's sign-in) already to look whether the file is there.
 - **Line pieces are handled at once, by index.** `LineRender` answers by column through indexes built once
   (`IsHidden`, `BreakAt`, `StylesAt`, `EntityAt`); colorizers queue their changes and apply them in one pass
   (`BatchedColorizer`: AvaloniaEdit's `ChangeLinePart` walks the whole line each time); symbols are made normal weight

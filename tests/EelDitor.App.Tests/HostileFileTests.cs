@@ -63,6 +63,42 @@ public class HostileFileTests
     }
 
     [AvaloniaFact]
+    public void ALinkToAnotherComputer_IsOpenedOnlyAfterAQuestion()
+    {
+        EelDitor.App.Services.SettingsStore.UseDirectory(TestDirs.New());
+        string dir = TestDirs.New();
+        Directory.CreateDirectory(dir);
+        string path = Path.Combine(dir, "a.md");
+        File.WriteAllText(path, "[report](\\\\attacker.invalid\\share\\report.md)\n");
+        var w = new EelDitor.App.Views.MainWindow(new EelDitor.App.Services.AppSettings(), [path]);
+        w.Show();
+        var until = DateTime.UtcNow.AddSeconds(30);
+        while (!w.StartupCompleted && DateTime.UtcNow < until) { Avalonia.Threading.Dispatcher.UIThread.RunJobs(); Thread.Sleep(10); }
+
+        var asked = new List<string>();
+        void Answer(Avalonia.Controls.Window dialog) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            asked.Add(string.Join(" | ", Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(dialog).OfType<Avalonia.Controls.TextBlock>().Select(t => t.Text)));
+            var cancel = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(dialog).OfType<Avalonia.Controls.Button>()
+                .First(b => (string?)b.Content == EelDitor.App.Services.Loc.T("Button.Cancel"));
+            cancel.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
+        });
+        EelDitor.App.Views.Dialogs.DialogOpened += Answer;
+        try
+        {
+            var opening = w.OpenLinkAsync(@"\\attacker.invalid\share\report.md", dir);
+            until = DateTime.UtcNow.AddSeconds(10);
+            while (!opening.IsCompleted && DateTime.UtcNow < until) { Avalonia.Threading.Dispatcher.UIThread.RunJobs(); Thread.Sleep(10); }
+            Assert.True(opening.IsCompleted);
+        }
+        finally { EelDitor.App.Views.Dialogs.DialogOpened -= Answer; }
+        // Asked before anything touched the path (Windows connects already to look whether the file is there).
+        Assert.Contains(EelDitor.App.Services.Loc.T("Link.OtherComputer", @"\\attacker.invalid\share\report.md"), Assert.Single(asked));
+        Assert.Single(((EelDitor.App.Documents.OpenFilesModel)w.DataContext!).Documents);
+        w.Close();
+    }
+
+    [AvaloniaFact]
     public void AnExportedPage_HasNoScriptLinks_NorImagesOfOtherComputers()
     {
         string html = MarkdownHtml.Body(

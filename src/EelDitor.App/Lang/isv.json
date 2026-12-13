@@ -227,6 +227,7 @@
   "Info.ShowWordDiff": "Pokaži različja slov",
   "Info.Unify": "Zaměni vse na {0}",
   "Link.NotFound": "Fajl iz linka ne jest najdeny: {0}",
+  "Link.OtherComputer": "Link vede k drugomu kompjuteru: {0}. Windows pošlje jemu tvoje dane za prijavjenje. Otvoriti?",
   "Md.Cleared": "Odstranjeno formatovanje: {0}",
   "Md.ClearedSkipped": "Odstranjeno formatovanje: {0}; bez izměny: {1} (izměna by izměnila pokazany tekst)",
   "Md.StyleSkipped": "Propuščene česti, ktore ne jest možno tako formatovati bez izměny teksta ili tabely: {0}.",

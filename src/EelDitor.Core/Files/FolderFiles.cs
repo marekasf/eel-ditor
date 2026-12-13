@@ -44,8 +44,7 @@ public static class FolderFiles
                 files.AddRange(Directory.EnumerateFiles(dir));
                 foreach (var sub in Directory.EnumerateDirectories(dir))
                 {
-                    var info = new DirectoryInfo(sub);
-                    if (info.Name.StartsWith('.') || info.Attributes.HasFlag(FileAttributes.ReparsePoint)) continue;
+                    if (Path.GetFileName(sub).StartsWith('.') || IsLink(sub)) continue;
                     pending.Push(sub);
                 }
             }
@@ -65,6 +64,17 @@ public static class FolderFiles
             return TextFile.LooksBinary(buffer);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return true; }
+    }
+
+    /// <summary>
+    /// A folder that is a link (a junction, a symbolic link): walks of a folder do not go in. One pointing to a folder
+    /// above made the walk endless (opening a solution, a search in files), one pointing elsewhere took files outside
+    /// the folder into it (and "Replace in files" changed them).
+    /// </summary>
+    public static bool IsLink(string directory)
+    {
+        try { return File.GetAttributes(directory).HasFlag(FileAttributes.ReparsePoint); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return true; }
     }
 
     public static StringComparer PathComparer => OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;

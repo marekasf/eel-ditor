@@ -57,7 +57,8 @@ internal static class SingleInstance
         }
         try
         {
-            using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut);
+            // Only to a window of this user (another user could have taken the name first and been given the paths).
+            using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.CurrentUserOnly);
             client.Connect(3000);
             // We were started by the user, so we may bring a window to the front; let the running instance do it.
             if (OperatingSystem.IsWindows() && GetNamedPipeServerProcessId(client.SafePipeHandle.DangerousGetHandle(), out uint pid))
@@ -89,7 +90,8 @@ internal static class SingleInstance
             {
                 try
                 {
-                    using var server = new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+                    // Only this user may connect.
+                    using var server = new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
                     server.WaitForConnectionAsync(ct).GetAwaiter().GetResult();
                     var buffer = new MemoryStream();
                     var chunk = new byte[4096];
