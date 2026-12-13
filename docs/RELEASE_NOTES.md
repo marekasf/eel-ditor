@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **FIXED:** With automatic reloading turned off, a file changed by another program no longer said that the editor had unsaved changes when it had none.
+- **CHANGED:** The "changed on disk" bar: "Keep mine" is now "Reject the changes on disk" and asks first, saying that the next save overwrites the other program's changes. "Compare" is no longer offered while that comparison is already open.
+- **NEW:** A comparison marks its changes on the scrollbars (added green, removed red, changed amber), so where they are in the file is seen without the Map.
 - **NEW:** Insert special character finds characters by their English Unicode names: "plus minus" gives ±, "arrow right" →, "degree" ° (English only, as the window says).
 - **CHANGED:** A file opened from Explorer is shown at once, before the other files of the last session are read; they come while it can already be edited. The whole session is also read several times faster.
 - **CHANGED:** A Visual Studio project's files outside its folder keep their subfolders under one node ("..\Common" with its folders below), instead of a flat row of "..\Common\Text\Lines"-like entries.

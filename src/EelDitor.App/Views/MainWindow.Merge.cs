@@ -136,6 +136,17 @@ public partial class MainWindow
         UpdateInfoBar();
     }
 
+    /// <summary>
+    /// "Discard the changes on disk": asked first, as the next save overwrites what the other program wrote.
+    /// </summary>
+    internal async Task DiscardDiskChangesAsync(EditorDocument d)
+    {
+        int choice = await Dialogs.Ask(this, Loc.T("Info.DiscardDisk"), Loc.T("Info.DiscardDiskAsk", d.FileName),
+            Loc.T("Info.DiscardDisk"), Loc.T("Button.Cancel"));
+        if (choice != 0 || d.IsClosed || d.DiskState != DiskState.ChangedOnDisk) return;
+        KeepMine(d);
+    }
+
     /// <summary>"Keep mine": the file's version is set aside; a later change on disk is merged from it.</summary>
     private void KeepMine(EditorDocument d)
     {

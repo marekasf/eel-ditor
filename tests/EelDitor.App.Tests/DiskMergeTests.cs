@@ -65,6 +65,67 @@ public class DiskMergeTests
     }
 
     [AvaloniaFact]
+    public void WithoutAutoReload_AnUneditedFile_IsNotSaidToHaveUnsavedChanges()
+    {
+        SettingsStore.UseDirectory(TestDirs.New());
+        string dir = TestDirs.New();
+        Directory.CreateDirectory(dir);
+        string path = Path.Combine(dir, "a.txt");
+        File.WriteAllText(path, Text);
+        var w = new MainWindow(new AppSettings { AutoReloadUnmodified = false }, [path]);
+        w.Show();
+        Until(() => w.StartupCompleted);
+        var doc = ((OpenFilesModel)w.DataContext!).Documents.Single(d => d.FilePath == path);
+        File.WriteAllText(path, Text + "six\n");
+        File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(1));
+        Until(() => doc.DiskState == DiskState.ChangedOnDisk, () => BarText(w));
+        Assert.False(doc.IsDirty);
+        Assert.Equal(Loc.T("Info.ChangedOnDiskUnmodified"), BarText(w));
+        Assert.Equal(Text, doc.Document.Text);                     // not reloaded
+        w.Close();
+    }
+
+    [AvaloniaFact]
+    public void DiscardingTheChangesOnDisk_IsAskedAbout_AndCompareIsHiddenInTheComparison()
+    {
+        var (w, doc, path) = Open("one\ntwo\nthree\nfour\nDISK\n");
+        Until(() => doc.DiskState == DiskState.ChangedOnDisk, () => BarText(w));
+        Assert.Contains(w.InfoBarButtons.Children.OfType<Button>(), b => (string?)b.Content == Loc.T("Info.Compare"));
+
+        // Already in the comparison with the disk: the bar does not offer to open it again.
+        Click(BarButton(w, Loc.T("Info.Compare")));
+        Until(() => w.InfoBarButtons.Children.OfType<Button>().All(b => (string?)b.Content != Loc.T("Info.Compare")));
+        w.CloseDiff();
+        Assert.Contains(w.InfoBarButtons.Children.OfType<Button>(), b => (string?)b.Content == Loc.T("Info.Compare"));
+
+        var messages = new List<string>();
+        string answer = Loc.T("Button.Cancel");
+        void Opened(Window dialog) => Dispatcher.UIThread.Post(() =>
+        {
+            messages.Add(dialog.GetVisualDescendants().OfType<SelectableTextBlock>().First().Text!);
+            Click(dialog.GetVisualDescendants().OfType<Button>().First(b => (string?)b.Content == answer));
+        });
+        Dialogs.DialogOpened += Opened;
+        try
+        {
+            Click(BarButton(w, Loc.T("Info.DiscardDisk")));
+            Until(() => messages.Count == 1);
+            Assert.Equal(Loc.T("Info.DiscardDiskAsk", "a.txt"), messages[0]);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(DiskState.ChangedOnDisk, doc.DiskState);   // cancelled: nothing changes
+
+            answer = Loc.T("Info.DiscardDisk");
+            Click(BarButton(w, Loc.T("Info.DiscardDisk")));
+            Until(() => doc.DiskState == DiskState.Normal, () => BarText(w));
+            Assert.Equal("one\nMINE\nthree\nfour\nfive\n", doc.Document.Text);
+            Assert.Equal("one\ntwo\nthree\nfour\nDISK\n", File.ReadAllText(path));   // overwritten only by a save
+        }
+        finally { Dialogs.DialogOpened -= Opened; }
+        w.SimulateCrashForTests();
+        w.Close();
+    }
+
+    [AvaloniaFact]
     public void ChangesInTheSamePlace_AreAnnounced_AndAskedAbout()
     {
         var (w, doc, path) = Open("one\nDISK\nthree\nfour\nfive\n");

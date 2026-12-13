@@ -100,6 +100,7 @@ public sealed partial class DiffView
             _words.SetVerticalOffset(offset);
         }
         _words.TextArea.TextView.Redraw();
+        foreach (var marks in _scrollMarks ?? []) marks.Refresh();
     }
 
     /// <summary>
@@ -161,6 +162,7 @@ public sealed partial class DiffView
         string inserted = e.InsertedText.Text.Replace("\r\n", "\n").Replace('\r', '\n').Replace("\n", nl);
         right.Replace(edit.Start, Math.Max(0, edit.End - edit.Start), inserted);
         _words.TextArea.TextView.Redraw();
+        foreach (var marks in _scrollMarks ?? []) marks.Refresh();
     }
 
     /// <summary>The removed runs are not in the file: nothing can be typed into or deleted from them.</summary>

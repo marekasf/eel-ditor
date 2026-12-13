@@ -1044,13 +1044,15 @@ public partial class MainWindow : Window
             {
                 0 => Loc.T("Info.ChangedMergeClean"),
                 > 0 => "⚠ " + Loc.T("Info.ChangedMergeConflicts", conflicts),
-                _ => Loc.T("Info.ChangedOnDisk"),
+                // Without automatic reloading a file with no edits gets this bar too: it must not claim unsaved changes.
+                _ => Loc.T(d.IsDirty ? "Info.ChangedOnDisk" : "Info.ChangedOnDiskUnmodified"),
             };
             Button(Loc.T("Info.Reload"), () => _ = ReloadAsync(d, null));
             if (mergeable)
                 Button(conflicts > 0 ? "⚠ " + Loc.T("Info.MergeConflicts") : Loc.T("Info.Merge"), () => _ = MergeWithDiskAsync(d), Loc.T("Info.MergeTip"));
-            Button(Loc.T("Info.Compare"), () => _ = CompareWithDiskAsync(d));
-            Button(Loc.T("Info.KeepMine"), () => KeepMine(d));
+            // In the comparison with the disk already: the button would only open it again.
+            if (!_diskComparison) Button(Loc.T("Info.Compare"), () => _ = CompareWithDiskAsync(d));
+            Button(Loc.T("Info.DiscardDisk"), () => _ = DiscardDiskChangesAsync(d));
         }
         else if (d.DiskState == DiskState.Deleted)
         {

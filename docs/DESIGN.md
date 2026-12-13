@@ -110,7 +110,7 @@ test builds away from the running app's folder.
     whose backup could not be written is asked about. **Closing one file** (Ctrl+W, ✕, middle click) still asks.
   - **Restoring:** a file opens from the disk and the backup's text is put over it as one edit, so the document is
     unsaved and Ctrl+Z shows the file as it is on disk; nothing is written to the file without the user. A file
-    that changed on disk since the backup gets the "changed on disk" bar (reload / compare / keep mine); a file that
+    that changed on disk since the backup gets the "changed on disk" bar (reload / compare / reject the changes on disk); a file that
     is gone comes back with its path, its text and the "deleted" bar; untitled documents come back with their
     number. Backups the session does not list (a crash before it was written) are restored too, never ignored.
   - **Where:** `%LOCALAPPDATA%\Eel-ditor\backup` on Windows, `$XDG_STATE_HOME/Eel-ditor/backup` (`~/.local/state`)
@@ -132,7 +132,11 @@ test builds away from the running app's folder.
   deleting a character by hand clears it. It is not derived from the undo stack alone.
 - **External changes.** `FileMonitor` = one debounced `FileSystemWatcher` per directory + polling on window activation
   (watchers are unreliable on network drives and with rename-replace saves). Unmodified files reload automatically
-  (setting, default on); modified ones show a bar (reload / keep mine / compare). Own saves are ignored.
+  (setting, default on); modified ones show a bar (reload / reject the changes on disk / compare). Own saves are ignored.
+  With the setting off an unmodified file gets the bar too, saying only that the file changed (not "unsaved changes").
+  **"Reject the changes on disk"** (was "Keep mine") asks first, explaining that the next save overwrites what the other
+  program wrote: the old name hid how destructive it is. **"Compare"** is not on the bar while the comparison with the
+  disk is open: it would only open the same comparison again.
 - **Saving never writes over a change the editor has not noticed yet.** Before a document is saved into its own file,
   the file is compared with what the editor last read or wrote (time and size, then the hash); when another program
   changed it and no "changed on disk" bar has said so yet, the user is asked first ("Save my version" / Cancel; Cancel
@@ -748,6 +752,12 @@ diff-friendly mode.
   still being computed on a worker: its runs are of the old text and would map the next edit to the wrong place.
 - **The document map follows the comparison**: it shows the working side (or the word view) and marks the changed
   lines — added green, removed red (a line where lines are missing), changed amber — above the frame of the visible part.
+- **The changes are marked on the comparison's scrollbars too** (`ScrollBarMarks`), in the Map's colours: on each
+  side its own lines, in the word view its lines. **Why** (user's request): the Map is often not shown (the Git tab is
+  open), and other comparison programs show where the changes are on the scrollbar. A mark is at the place of the
+  track the thumb has when the line is at the top of the view (the line's height in the editor, so wrapped lines and
+  grids count), at least 2 px. Drawn as an adorner over the scrollbar that takes no clicks: the scrollbar and its
+  thumb work as before.
 - **Next / previous change brings the change itself into view:** the caret goes to the block's first changed character
   (the common beginning of the two lines when a line is too long for the character diff) and the view scrolls
   horizontally to it. With one line per paragraph a change is often far to the right; going to the line's start or only
@@ -877,7 +887,7 @@ diff-friendly mode.
 - **Delete** (Git tab's file lists and the open files' menu): after a question naming the files (and warning about
   unsaved changes) an open file is closed and the file goes to the Recycle Bin (Windows; elsewhere deleted for good,
   and the question says so). An untracked file had no other way out of the Git tab's list.
-- **A file changed on disk while edited: "Merge"** (next to reload / compare / keep mine) is a three-way merge of the
+- **A file changed on disk while edited: "Merge"** (next to reload / compare / reject the changes on disk) is a three-way merge of the
   text the edits started from (`EditorDocument.BaseText`: as opened, saved or reloaded), the editor's text and the
   file. **Why the base:** with two versions only, a line present in one could be added there or deleted in the other.
   The bar says beforehand whether it merges cleanly or has conflicts; conflicts are announced again before they are

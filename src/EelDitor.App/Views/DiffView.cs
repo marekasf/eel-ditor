@@ -26,6 +26,7 @@ public sealed partial class DiffView : Grid
     private readonly TextEditor _left;
     private readonly TextEditor _right;
     private readonly TextEditor _words;        // word-diff mode: one read-only text, like git diff --word-diff
+    private readonly ScrollBarMarks[]? _scrollMarks; // the changes on the scrollbars of the left, right and word views
     private readonly GridSplitter _splitter;
     private WordDiffResult? _wordDiff;
     private bool _wordMode;
@@ -84,6 +85,13 @@ public sealed partial class DiffView : Grid
         _diff = LineDiff.Compute(leftDocument.Text, rightDocument.Text);
         _left.TextArea.TextView.BackgroundRenderers.Add(new DiffRenderer(this, isLeft: true));
         _right.TextArea.TextView.BackgroundRenderers.Add(new DiffRenderer(this, isLeft: false));
+        _scrollMarks =
+        [
+            ScrollBarMarks.Attach(_left, () => _diff.Blocks.Select(b => (b.OldStart, b.OldCount, b.Kind)), () => Palette),
+            // The right side and the word view: the lines the Map marks (ChangedLines follows the mode).
+            ScrollBarMarks.Attach(_right, ChangedLines, () => Palette),
+            ScrollBarMarks.Attach(_words, ChangedLines, () => Palette),
+        ];
 
         _leftTitle.Text = leftTitle + (leftEditable ? "" : "  " + Loc.T("Diff.ReadOnly"));
         _rightTitle.Text = rightTitle + (rightEditable ? "" : "  " + Loc.T("Diff.ReadOnly"));
@@ -362,6 +370,7 @@ public sealed partial class DiffView : Grid
             e.TextArea.SelectionBrush = palette.Selection;
             e.TextArea.TextView.InvalidateLayer(KnownLayer.Background);
         }
+        foreach (var marks in _scrollMarks ?? []) marks.Refresh();
     }
 
     private void OnDocumentChanged(object? sender, DocumentChangeEventArgs e)
@@ -414,6 +423,7 @@ public sealed partial class DiffView : Grid
     {
         _left.TextArea.TextView.InvalidateLayer(KnownLayer.Background);
         _right.TextArea.TextView.InvalidateLayer(KnownLayer.Background);
+        foreach (var marks in _scrollMarks ?? []) marks.Refresh();
         if (!_closed) CurrentLineChanged?.Invoke();
     }
 
@@ -759,6 +769,9 @@ public sealed partial class DiffView : Grid
         }
         finally { _syncing = false; }
     }
+
+    /// <summary>The marks on the scrollbars of the left side, the right side and the word view (for tests).</summary>
+    internal IReadOnlyList<ScrollBarMarks> ScrollMarks => _scrollMarks ?? [];
 
     private static TextEditor CreateEditor(FontFamily font, double size)
     {

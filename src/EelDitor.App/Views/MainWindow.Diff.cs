@@ -125,6 +125,7 @@ public partial class MainWindow
         view.CurrentLineChanged += () => _documentMap?.RefreshChanges();
         _diffView = view;
         _diskComparison = onDisk;
+        if (onDisk) UpdateInfoBar();    // no "Compare" button while in the comparison
         view.CurrentLineChanged += RefreshToolbarStates;
         UpdateDocumentHeader();
         SetAsideSelection();
@@ -180,7 +181,9 @@ public partial class MainWindow
         _diffView = null;
         DetachSearchHighlighter();
         _headComparison = null;
+        bool wasDisk = _diskComparison;
         _diskComparison = false;
+        if (wasDisk) UpdateInfoBar();   // its "Compare" button is back
         _documentMap?.Follow(null);
         UpdateDocumentHeader();
         _diffLinePanel = null;
