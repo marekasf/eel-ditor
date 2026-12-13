@@ -150,6 +150,20 @@ www
 Šestnadsetkovy
 šestnadsetkovyh
 
+# Release notes 1.0.0: English examples (search terms, file names) and git terms
+degree
+foo
+foobar
+xfoo
+lookaround
+notes
+txt
+git-lfs
+include
+gitdir
+worktree
+junction
+
 # English on purpose: the special characters are searched by their English names
 [unknown] arrow
 [unknown] only
