@@ -525,7 +525,9 @@ public static partial class MarkdownHtml
     /// The address may stand in the page: not a script (<c>javascript:</c>, <c>vbscript:</c>, <c>data:</c> but an image's
     /// picture), which runs when the link is clicked in an exported page; not another computer (<c>\\server\…</c>,
     /// <c>//server/…</c>, <c>file://server/…</c>), to which the browser making the PDF, or the reader's, would connect
-    /// and offer the user's Windows credentials. Such a link is text, such an image its description.
+    /// and offer the user's Windows credentials; a link only of the kinds a document links to (web, mail, telephone,
+    /// a file of this computer), an image only of this computer. Such a link is text, such an image its description.
+    /// The same HTML goes to the clipboard when table cells are copied.
     /// </summary>
     internal static bool SafeUrl(string url, bool image)
     {
@@ -539,10 +541,16 @@ public static partial class MarkdownHtml
         string rest = u[(colon + 1)..];
         return scheme switch
         {
-            "javascript" or "vbscript" => false,
+            // A picture from the network is fetched by whoever opens the page or pastes the copied table (Word, a mail
+            // program): the page's policy blocks it in the browser, the clipboard has no policy.
+            "http" or "https" or "ftp" => !image,
+            "mailto" or "tel" => !image,
             "data" => image && rest.StartsWith("image/", StringComparison.OrdinalIgnoreCase),
             "file" => FileOnThisComputer(rest),
-            _ => true, // http(s), mailto, a drive (C:/…); the page's policy fetches no image from the network anyway
+            _ when scheme.Length == 1 => true, // a drive: C:/…
+            // javascript:, vbscript:, and the addresses Windows hands to programs (ms-msdt:, search-ms:, ms-officecmd: …),
+            // which a link pasted into Word or opened in a browser could start.
+            _ => false,
         };
 
         // file:///C:/… and file:/C:/… are this computer; file://server/… and file:////server/… another one.

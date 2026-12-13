@@ -103,7 +103,14 @@ public class HostileFileTests
     {
         string html = MarkdownHtml.Body(
             "[a](javascript:alert(1)) [b](JaVa\tScRiPt:x) [c](vbscript:x) [d](data:text/html,x) [e](https://ok.example) [f](notes.md)\n\n" +
-            @"![g](\\attacker\s\x.png) ![h](//attacker/x.png) ![i](file://attacker/x.png) ![j](file:///C:/ok.png) ![k](ok.png) ![l](data:image/png;base64,AA==)");
+            @"![g](\\attacker\s\x.png) ![h](//attacker/x.png) ![i](file://attacker/x.png) ![j](file:///C:/ok.png) ![k](ok.png) ![l](data:image/png;base64,AA==)" +
+            // Addresses Windows hands to programs (Follina: ms-msdt: from a pasted document); a picture from the network,
+            // which the clipboard's copy (no page policy there) would make Word or a mail program fetch.
+            "\n\n[m](ms-msdt:/id%20PCWDiagnostic) [n](search-ms:query=x) [o](mailto:a@example.com) ![p](https://attacker/pixel.png) [q](C:/docs/a.md)");
+        Assert.DoesNotContain("ms-msdt", html);
+        Assert.DoesNotContain("search-ms", html);
+        Assert.Contains("href=\"mailto:a@example.com\"", html);
+        Assert.Contains("href=\"C:/docs/a.md\"", html);
         Assert.DoesNotContain("script:", html, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("data:text", html);
         Assert.DoesNotContain("attacker", html);

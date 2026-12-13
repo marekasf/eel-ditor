@@ -8,6 +8,7 @@ internal static class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        Services.DllSearch.LeaveOutCurrentFolder(); // before anything loads a native library
         // Low-latency GC keeps typing smooth while the machine is busy (e.g. compiling).
         GCSettings.LatencyMode = GCLatencyMode.SustainedLowLatency;
         Services.StartupTrace.Mark("Main");

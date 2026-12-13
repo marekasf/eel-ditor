@@ -628,7 +628,8 @@ public partial class MainWindow : Window
         if (url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
             || url.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase))
         {
-            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }); }
+            if (EelDitor.Core.Text.WebAddress.ForBrowser(url) is not { } address) { SetStatusMessage(Loc.T("Link.NotFound", url)); return; }
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(address) { UseShellExecute = true }); }
             catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { SetStatusMessage(ex.Message); }
             return;
         }

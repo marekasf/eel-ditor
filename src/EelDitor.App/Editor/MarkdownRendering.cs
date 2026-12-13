@@ -1561,8 +1561,7 @@ internal static class ImageCache
     /// make the editor send them anywhere; only images on the share the file itself is on are shown.
     /// </summary>
     internal static bool ElsewhereOnTheNetwork(string fullPath, string? baseDirectory) =>
-        fullPath.StartsWith(@"\\", StringComparison.Ordinal)
-        && !(baseDirectory is not null && string.Equals(Path.GetPathRoot(fullPath), Path.GetPathRoot(baseDirectory), StringComparison.OrdinalIgnoreCase));
+        EelDitor.Core.Files.FolderFiles.OnAnotherComputer(fullPath, baseDirectory);
 
     /// <summary>
     /// More pixels than this (a photo has 50 million) are not decoded: the size is read from the header first. A file

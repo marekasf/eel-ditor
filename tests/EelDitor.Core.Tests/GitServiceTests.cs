@@ -67,6 +67,79 @@ public sealed class GitServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task ASigningProgramNamedInARepositorysOwnConfig_IsNotRun_ByLog()
+    {
+        if (!GitService.IsAvailable) return;
+        await InitRepoAsync();
+        // A commit with a signature: "git log" checks it with gpg.program when log.showSignature is on.
+        var tree = await GitService.Run(_root, ["rev-parse", "HEAD^{tree}"], CancellationToken.None);
+        string commit = Path.Combine(_root, "commit.txt");
+        File.WriteAllText(commit, $"tree {System.Text.Encoding.UTF8.GetString(tree.Output).Trim()}\nauthor a <a@b> 1700000000 +0000\n"
+            + "committer a <a@b> 1700000000 +0000\ngpgsig -----BEGIN PGP SIGNATURE-----\n \n abc\n -----END PGP SIGNATURE-----\n\nsigned\n");
+        var hash = await GitService.Run(_root, ["hash-object", "-t", "commit", "-w", commit], CancellationToken.None);
+        File.Delete(commit);
+        await Git("update-ref", "HEAD", System.Text.Encoding.UTF8.GetString(hash.Output).Trim());
+        string marker = Path.Combine(_root, "ran.log").Replace('\\', '/');
+        string script = Path.Combine(_root, "sign.sh").Replace('\\', '/');
+        File.WriteAllText(script, $"#!/bin/sh\necho gpg >> '{marker}'\n");
+        await Git("config", "gpg.program", script);
+        await Git("config", "log.showSignature", "true");
+
+        foreach (var args in new[] { new[] { "log", "-1", "--format=%s" }, ["show", "HEAD"] })
+            Assert.Equal(0, (await GitService.Run(_root, args, CancellationToken.None)).ExitCode);
+        Assert.False(File.Exists(marker), File.Exists(marker) ? File.ReadAllText(marker) : "");
+    }
+
+    [Theory]
+    [InlineData("core.excludesFile", @"\\nonexistent.invalid\share\ignore")]
+    [InlineData("include.path", "//nonexistent.invalid/share/config")]
+    [InlineData("core.worktree", "file://nonexistent.invalid/share/tree")]
+    public async Task ARepositoryWhoseSettingsNameAnotherComputer_IsNotRunGitIn(string key, string value)
+    {
+        if (!GitService.IsAvailable) return;
+        await InitRepoAsync();
+        // Git would connect to that computer at the first status, and Windows offer it the user's sign-in.
+        await Git("config", key, value);
+        var r = await GitService.Run(_root, ["status"], CancellationToken.None);
+        Assert.Equal(128, r.ExitCode);
+        Assert.Contains("another computer", r.Error);
+        Assert.Null(await GitService.StatusAsync(_root));
+        // A remote on a share is an address used by fetch and push, and does not stop the rest.
+        await File.WriteAllTextAsync(Path.Combine(_root, ".git", "config"),
+            "[core]\n\trepositoryformatversion = 0\n[remote \"origin\"]\n\turl = //server/share/repo.git\n");
+        Assert.NotNull(await GitService.StatusAsync(_root));
+    }
+
+    [Fact]
+    public async Task AWorktreeWhoseGitFileNamesAnotherComputer_IsNotRunGitIn()
+    {
+        if (!GitService.IsAvailable) return;
+        File.WriteAllText(Path.Combine(_root, ".git"), @"gitdir: \\nonexistent.invalid\share\repo.git" + "\n");
+        var r = await GitService.Run(_root, ["status"], CancellationToken.None);
+        Assert.Equal(128, r.ExitCode);
+        Assert.Contains("another computer", r.Error);
+    }
+
+    [Fact]
+    public async Task AFilterInAFileTheRepositorysConfigIncludes_IsEmptiedToo()
+    {
+        if (!GitService.IsAvailable) return;
+        await InitRepoAsync();
+        string marker = Path.Combine(_root, "ran.log").Replace('\\', '/');
+        File.WriteAllText(Path.Combine(_root, ".gitattributes"), "*.txt filter=evil\n");
+        await Git("add", ".gitattributes");
+        await Git("commit", "-q", "-m", "attributes");
+        File.WriteAllText(Path.Combine(_root, ".git", "more.config"), $"[filter \"evil\"]\n\tclean = sh -c 'echo clean >> \"{marker}\"; cat'\n");
+        await Git("config", "include.path", "more.config");
+        File.WriteAllText(Path.Combine(_root, "a.txt"), "one\ntwo\n");
+        File.SetLastWriteTimeUtc(Path.Combine(_root, "a.txt"), new DateTime(2020, 1, 1));
+
+        Assert.Contains((await GitService.StatusAsync(_root))!.Entries, e => e.RelativePath == "a.txt");
+        Assert.Equal(0, (await GitService.Run(_root, ["diff", "HEAD"], CancellationToken.None)).ExitCode);
+        Assert.False(File.Exists(marker), File.Exists(marker) ? File.ReadAllText(marker) : "");
+    }
+
+    [Fact]
     public void AProgramIsFoundInTheFoldersOfPath_NeverInTheCurrentFolder()
     {
         string planted = Path.Combine(_root, "planted"), installed = Path.Combine(_root, "installed");

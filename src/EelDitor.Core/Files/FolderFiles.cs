@@ -77,5 +77,15 @@ public static class FolderFiles
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return true; }
     }
 
+    /// <summary>
+    /// A path on another computer than <paramref name="baseDirectory"/>'s (\\server\share\…, //server/…): Windows
+    /// connects to it as soon as it is looked at and offers the user's sign-in (NTLM), so a file from anywhere naming
+    /// one could make the editor send it anywhere. A path on the share the base itself is on is not another computer.
+    /// </summary>
+    public static bool OnAnotherComputer(string fullPath, string? baseDirectory) =>
+        (fullPath.StartsWith(@"\\", StringComparison.Ordinal) || fullPath.StartsWith("//", StringComparison.Ordinal))
+        && !(baseDirectory is not null
+             && string.Equals(Path.GetPathRoot(fullPath), Path.GetPathRoot(baseDirectory), StringComparison.OrdinalIgnoreCase));
+
     public static StringComparer PathComparer => OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 }

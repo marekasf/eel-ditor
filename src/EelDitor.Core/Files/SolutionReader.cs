@@ -89,8 +89,8 @@ public static class SolutionReader
             else if (line.StartsWith("EndProjectSection", StringComparison.Ordinal)) inItems = false;
             else if (inItems && current is not null && line.Split('=', 2) is [var item, _] && item.Trim().Length > 0)
             {
-                string full = Resolve(dir, item.Trim());
-                current.Children.Add(new SolutionNode(SolutionNodeKind.File, System.IO.Path.GetFileName(full), full));
+                if (Resolve(dir, item.Trim()) is { } full)
+                    current.Children.Add(new SolutionNode(SolutionNodeKind.File, System.IO.Path.GetFileName(full), full));
             }
             else if (line.StartsWith("GlobalSection(NestedProjects)", StringComparison.Ordinal)) inNested = true;
             else if (line.StartsWith("EndGlobalSection", StringComparison.Ordinal)) inNested = false;
@@ -145,10 +145,9 @@ public static class SolutionReader
                     FolderFor((string?)e.Attribute("Name"));
                     break;
                 case "Project" when (string?)e.Attribute("Path") is { } project:
-                    FolderFor(container).Children.Add(Project(Resolve(dir, project), null));
+                    FolderFor(container).Children.Add(Project(Resolve(dir, project), System.IO.Path.GetFileNameWithoutExtension(project)));
                     break;
-                case "File" when (string?)e.Attribute("Path") is { } file:
-                    string full = Resolve(dir, file);
+                case "File" when (string?)e.Attribute("Path") is { } file && Resolve(dir, file) is { } full:
                     FolderFor(container).Children.Add(new SolutionNode(SolutionNodeKind.File, System.IO.Path.GetFileName(full), full));
                     break;
             }
@@ -159,9 +158,10 @@ public static class SolutionReader
 
     // ---------------------------------------------------------------- projects
 
-    /// <summary>A project of a solution; one that cannot be read is listed without files.</summary>
-    private static SolutionNode Project(string path, string? name)
+    /// <summary>A project of a solution; one that cannot be read (or is on another computer) is listed without files.</summary>
+    private static SolutionNode Project(string? path, string? name)
     {
+        if (path is null) return new SolutionNode(SolutionNodeKind.Project, name ?? "?", null);
         if (Directory.Exists(path)) // a web site "project": a folder
         {
             var site = new SolutionNode(SolutionNodeKind.Project, name ?? System.IO.Path.GetFileName(path.TrimEnd('\\', '/')), null);
@@ -242,13 +242,13 @@ public static class SolutionReader
             if (raw.Contains("$(") || raw.Contains("@(") || raw.Contains("%(")) continue; // MSBuild properties are not evaluated
             if (!raw.Contains('*'))
             {
-                yield return Resolve(dir, raw);
+                if (Resolve(dir, raw) is { } file) yield return file;
                 continue;
             }
             string normalized = raw.Replace('\\', '/');
             int star = normalized.IndexOf('*');
             int slash = normalized.LastIndexOf('/', star);
-            string baseDir = Resolve(dir, slash < 0 ? "." : normalized[..slash]);
+            if (Resolve(dir, slash < 0 ? "." : normalized[..slash]) is not { } baseDir) continue;
             string rest = normalized[(slash + 1)..];
             bool recursive = rest.Contains("**");
             string pattern = rest.Split('/').Last();
@@ -307,8 +307,20 @@ public static class SolutionReader
         foreach (var part in parts[head..]) yield return part;
     }
 
-    private static string Resolve(string dir, string relative) =>
-        System.IO.Path.GetFullPath(System.IO.Path.Combine(dir, relative.Replace('\\', System.IO.Path.DirectorySeparatorChar)));
+    /// <summary>
+    /// The full path of a path in a solution or project, or null: not a path, or on another computer than the file
+    /// naming it (\\server\share\…). Windows connects to such a computer as soon as the path is looked at and offers
+    /// the user's sign-in, so a solution from anywhere could make the editor send it anywhere just by being opened.
+    /// </summary>
+    private static string? Resolve(string dir, string relative)
+    {
+        try
+        {
+            string full = System.IO.Path.GetFullPath(System.IO.Path.Combine(dir, relative.Replace('\\', System.IO.Path.DirectorySeparatorChar)));
+            return FolderFiles.OnAnotherComputer(full, dir) ? null : full;
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return null; }
+    }
 
     /// <summary>Solution folders and folders first, then projects, then files; each by name.</summary>
     private static void Sort(SolutionNode node)

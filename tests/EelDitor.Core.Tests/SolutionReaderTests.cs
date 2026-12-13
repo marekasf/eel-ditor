@@ -25,6 +25,47 @@ public class SolutionReaderTests
         indent + node.Kind + " " + node.Name + "\n" + string.Concat(node.Children.Select(c => Shape(c, indent + "  ")));
 
     [Fact]
+    public void PathsOnAnotherComputer_AreLeftOut_SoOpeningASolutionConnectsNowhere()
+    {
+        // Windows connects to \\server\… as soon as it is looked at, and offers the user's sign-in.
+        string dir = NewDir();
+        string solution = Write(dir, "S.sln", """
+            Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Far", "\\nonexistent.invalid\share\Far.csproj", "{11111111-1111-1111-1111-111111111111}"
+            EndProject
+            Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Near", "Near\Near.csproj", "{22222222-2222-2222-2222-222222222222}"
+            	ProjectSection(SolutionItems) = preProject
+            		\\nonexistent.invalid\share\notes.md = \\nonexistent.invalid\share\notes.md
+            	EndProjectSection
+            EndProject
+            """);
+        Write(dir, "Near/Near.csproj", """
+            <Project>
+              <ItemGroup>
+                <Compile Include="Here.cs" />
+                <Compile Include="\\nonexistent.invalid\share\There.cs" />
+                <Compile Include="//nonexistent.invalid/share/**/*.cs" />
+              </ItemGroup>
+            </Project>
+            """);
+        Write(dir, "Near/Here.cs");
+        Write(dir, "S.slnx", """
+            <Solution>
+              <Project Path="\\nonexistent.invalid\share\Far.csproj" />
+              <File Path="//nonexistent.invalid/share/readme.md" />
+            </Solution>
+            """);
+
+        string shape = Shape(SolutionReader.Read(solution));
+        Assert.Contains("File Here.cs", shape);
+        Assert.Contains("Project Far", shape);
+        Assert.DoesNotContain("There.cs", shape);
+        Assert.DoesNotContain("notes.md", shape);
+        var slnx = SolutionReader.Read(Path.Combine(dir, "S.slnx"));
+        Assert.DoesNotContain("readme.md", Shape(slnx));
+        Assert.All(slnx.Children, c => Assert.Null(c.Path));
+    }
+
+    [Fact]
     public void AnSdkProject_HasTheFilesOfItsFolder_WithoutBinObjHiddenFoldersAndOtherProjects_ButWithLinkedFiles()
     {
         string dir = NewDir();

@@ -681,16 +681,31 @@ diff-friendly mode.
   offer the user's NTLM credentials. An image is decoded only up to 64 million pixels (the size is read from the
   header first): a small file can say 100 000 × 100 000 and the out-of-memory error ends the process. The exported
   page writes no `javascript:`/`vbscript:`/`data:` link and no image of another computer (`MarkdownHtml.SafeUrl`).
+  Links are only of the kinds a document links to (http(s), ftp, mailto, tel, a local file); images only local or
+  `data:image`. **Why:** the same HTML goes to the clipboard when table cells are copied, where no page policy holds:
+  pasted into Word or a mail program, `ms-msdt:`-like addresses start programs and network images are fetched.
 - **A repository's own configuration names no program git runs for the editor.** A folder from an archive brings
   its .git, and the editor runs status and diff by itself when a file is opened: `core.fsmonitor`, `filter.*.clean`
-  and `diff.*.textconv/command` there ran their programs. Every git call has `core.fsmonitor=false`, the filters
-  defined in the repository's scope (local, worktree; read with `git config --show-scope`) emptied, git-lfs's
-  excepted, and diff-making commands `--no-ext-diff --no-textconv` (`GitService.GuardsFor`). The user's own
-  (global, system) configuration is trusted. Not covered: hooks, which git runs on the commits, checkouts and merges
-  the user asks for (as every git client), and the configuration of submodules.
+  and `diff.*.textconv/command` there ran their programs, and `gpg.program` with `log.showSignature` at every log.
+  Every git call has `core.fsmonitor=false` and `log.showSignature=false`, the filters the repository's files define
+  emptied (git-lfs's excepted), its signing programs set to git's defaults, and diff-making commands
+  `--no-ext-diff --no-textconv` (`GitService.GuardsFor`). The editor reads those files itself first, one by one with
+  `git config --file --no-includes` outside any repository: .git/config, config.worktree, the files they include, the
+  submodules' configs. **Why:** a path to another computer in them (the .git file's gitdir, commondir, alternates,
+  an include, `core.worktree`, `core.excludesFile` …) makes git connect there at the first status, and Windows
+  offer the user's sign-in; git is then not run in that repository at all (remote addresses excepted: only fetch and
+  push use them). The user's own (global, system) configuration is trusted. Not covered: hooks and the programs of
+  fetch, push and signing commits, which run on what the user asks for (as in every git client).
+- **Paths in solutions and projects on another computer are left out** (`SolutionReader.Resolve`), for the same
+  reason: opening a .sln looks at its projects at once.
+- **Web addresses go to the browser written out by `Uri`** (`WebAddress.ForBrowser`): quotes and spaces escaped, so
+  the address stays one argument of the browser's command line; a mail address loses `attach=` (some mail programs
+  attached any file a link named).
 - **Programs are started by their full path** (`Executables`): git and the terminal from the folders of PATH given in
   full, PowerShell and Explorer from Windows' folders. By name alone Windows (and .NET) looks in the current folder
-  first, which can be a folder a document was opened from.
+  first, which can be a folder a document was opened from. For the same reason DLLs are not looked for in the current
+  folder (`DllSearch.LeaveOutCurrentFolder`, first thing in `Main`): a program started for a file from Explorer has
+  that file's folder as its current folder.
 - **Walks of a folder do not go through links** (`FolderFiles.IsLink`: the file tree, a solution's project folders,
   search and replace in files): a junction to a folder above made the walk endless, one elsewhere took outside files in.
 - **The single-instance pipe is the user's own** (`PipeOptions.CurrentUserOnly` on both ends): its name is
