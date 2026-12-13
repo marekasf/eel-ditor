@@ -1,6 +1,6 @@
 # Release notes
 
-## Unreleased
+## 1.0.0
 
 - **FIXED:** A second window started with `--new-window` opened the main window's files again and overwrote its list of open files, so the next start brought back whichever window had written last. It now shows only its own files and leaves the list alone, until it is the only window open.
 - **FIXED:** With a solution window (or a second window) open, a setting changed in one window (the theme, the recent files, the find history) was undone when the other window saved its settings. Each window now writes only what it changed.
