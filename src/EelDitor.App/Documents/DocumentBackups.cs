@@ -201,8 +201,9 @@ internal sealed class DocumentBackups : IDisposable
 
     /// <summary>
     /// Backups left by windows that are no longer running (closed, crashed, killed), to be restored. A backup that
-    /// cannot be read (damaged, or encrypted with a key that is gone after a password reset) is renamed to
-    /// ".unreadable", logged and left alone.
+    /// is damaged, or encrypted with a key that is gone after a password reset, is renamed to ".unreadable", logged
+    /// and left alone. One that cannot be read now (held by a backup program, or being replaced by its window) or that
+    /// a newer version wrote is skipped and kept: setting it aside lost a running window's backup for good.
     /// </summary>
     public List<Backup> Claimable()
     {
@@ -216,15 +217,16 @@ internal sealed class DocumentBackups : IDisposable
             {
                 backup = BackupFile.Read(path);
             }
-            catch (Exception ex) when (ex is IOException or InvalidDataException or System.Security.Cryptography.CryptographicException)
+            catch (Exception ex) when (ex is InvalidDataException or System.Security.Cryptography.CryptographicException)
             {
                 ErrorLog.Write(ex);
                 try { File.Move(path, path + ".unreadable", overwrite: true); }
                 catch (Exception moveError) when (moveError is IOException or UnauthorizedAccessException) { }
                 continue;
             }
-            catch (UnauthorizedAccessException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NewerBackupException)
             {
+                ErrorLog.Write(ex);
                 continue;
             }
             string owner = backup.Header.Instance;

@@ -231,7 +231,7 @@ public partial class MainWindow
             return false;
         }
 
-        bool renamed = !string.Equals(doc.FilePath, Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase);
+        bool renamed = !FolderFiles.PathComparer.Equals(doc.FilePath, Path.GetFullPath(path)); // case counts where the file system tells it
         doc.FilePath = Path.GetFullPath(path);
         doc.Document.FileName = doc.FilePath;
         _monitor.Watch(doc.FilePath);

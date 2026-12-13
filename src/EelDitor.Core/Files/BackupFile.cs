@@ -104,10 +104,16 @@ public static class BackupFile
         File.Move(temp, path, overwrite: true);
     }
 
-    /// <summary>Throws <see cref="InvalidDataException"/> or <see cref="CryptographicException"/> for a damaged or foreign file.</summary>
+    /// <summary>
+    /// Throws <see cref="InvalidDataException"/> or <see cref="CryptographicException"/> for a damaged or foreign file,
+    /// <see cref="NewerBackupException"/> for a backup a newer version wrote, and <see cref="IOException"/> when the file
+    /// cannot be read now (held by another program).
+    /// </summary>
     public static Backup Read(string path)
     {
         byte[] bytes = File.ReadAllBytes(path);
+        if (bytes.Length >= Magic.Length + 2 && bytes.AsSpan(0, Magic.Length).SequenceEqual(Magic) && bytes[Magic.Length] > Version)
+            throw new NewerBackupException("Backup of a newer version: " + path);
         if (bytes.Length < Magic.Length + 2 || !bytes.AsSpan(0, Magic.Length).SequenceEqual(Magic) || bytes[Magic.Length] != Version)
             throw new InvalidDataException("Not an Eel-ditor backup: " + path);
         byte[] body = bytes[(Magic.Length + 2)..];
@@ -150,6 +156,9 @@ public static class BackupFile
     private static string CheckId(string id) =>
         id.Length is > 0 and <= 64 && id.All(char.IsAsciiHexDigit) ? id : throw new InvalidDataException("Bad backup id: " + id);
 }
+
+/// <summary>A backup in a format a newer version of the editor wrote: kept for that version, not read.</summary>
+public sealed class NewerBackupException(string message) : Exception(message);
 
 /// <summary>
 /// Held by a running window for as long as it lives: a file opened without sharing (and deleted when closed). A window

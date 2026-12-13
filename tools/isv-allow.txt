@@ -67,6 +67,7 @@ callback
 Checkout
 cherry-pick
 Ctrl
+Windows
 decimalno
 detached
 diakritičnymi

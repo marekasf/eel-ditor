@@ -186,7 +186,7 @@ public partial class MainWindow
 
     private void AddRecent(string path)
     {
-        _settings.RecentFiles.RemoveAll(p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase));
+        _settings.RecentFiles.RemoveAll(p => FolderFiles.PathComparer.Equals(p, path));
         _settings.RecentFiles.Insert(0, path);
         if (_settings.RecentFiles.Count > 20) _settings.RecentFiles.RemoveRange(20, _settings.RecentFiles.Count - 20);
         RebuildRecentMenu();
@@ -377,7 +377,7 @@ public partial class MainWindow
             return false;
         }
 
-        bool renamed = !string.Equals(doc.FilePath, Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase);
+        bool renamed = !FolderFiles.PathComparer.Equals(doc.FilePath, Path.GetFullPath(path)); // case counts where the file system tells it
         if (renamed && doc.FilePath is not null) _monitor.Unwatch(doc.FilePath);
         doc.FilePath = Path.GetFullPath(path);
         doc.Document.FileName = doc.FilePath;
@@ -505,7 +505,7 @@ public partial class MainWindow
         doc.FilePath = newPath;
         doc.Document.FileName = newPath;
         _monitor.Watch(newPath);
-        _settings.RecentFiles.RemoveAll(p => string.Equals(p, oldPath, StringComparison.OrdinalIgnoreCase));
+        _settings.RecentFiles.RemoveAll(p => FolderFiles.PathComparer.Equals(p, oldPath));
         AddRecent(newPath);
         if (ReferenceEquals(doc, _active))
         {

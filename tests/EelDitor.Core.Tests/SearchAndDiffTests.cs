@@ -89,20 +89,37 @@ public class SearchTests
     {
         // A cut-out range began and ended at its edges: "foo" of "xfoo" passed for a whole word, "^" and "$" matched there.
         var word = new SearchOptions("foo", WholeWord: true);
-        Assert.Equal([5], TextSearch.FindAll("xfoo foo", word, range: (1, 8)).Select(h => h.Offset));
-        Assert.Empty(TextSearch.FindAll("foox foo", word, range: (0, 3)));
-        Assert.Empty(TextSearch.FindAll("abcdef", new SearchOptions("^c", Mode: SearchMode.Regex), range: (2, 6)));
-        Assert.Empty(TextSearch.FindAll("abcdef", new SearchOptions("d$", Mode: SearchMode.Regex), range: (0, 4)));
-        Assert.Equal([3], TextSearch.FindAll("ab\nab", new SearchOptions("^a", Mode: SearchMode.Regex), range: (1, 5)).Select(h => h.Offset));
+        Assert.Equal([5], TextSearch.FindAll("xfoo foo", word, ranges: [(1, 8)]).Select(h => h.Offset));
+        Assert.Empty(TextSearch.FindAll("foox foo", word, ranges: [(0, 3)]));
+        Assert.Empty(TextSearch.FindAll("abcdef", new SearchOptions("^c", Mode: SearchMode.Regex), ranges: [(2, 6)]));
+        Assert.Empty(TextSearch.FindAll("abcdef", new SearchOptions("d$", Mode: SearchMode.Regex), ranges: [(0, 4)]));
+        Assert.Equal([3], TextSearch.FindAll("ab\nab", new SearchOptions("^a", Mode: SearchMode.Regex), ranges: [(1, 5)]).Select(h => h.Offset));
 
-        Assert.Equal(5, TextSearch.FindNext("xfoo foo", word, 1, forward: true, (1, 8))!.Index);
-        Assert.Equal(5, TextSearch.FindNext("xfoo foo", word, 8, forward: false, (1, 8))!.Index);
-        Assert.Null(TextSearch.FindNext("xfoo foo", word, 1, forward: true, (1, 4)));
+        Assert.Equal(5, TextSearch.FindNext("xfoo foo", word, 1, forward: true, [(1, 8)])!.Index);
+        Assert.Equal(5, TextSearch.FindNext("xfoo foo", word, 8, forward: false, [(1, 8)])!.Index);
+        Assert.Null(TextSearch.FindNext("xfoo foo", word, 1, forward: true, [(1, 4)]));
 
         Assert.Equal(("foo X", 1), TextSearch.ReplaceIn("xfoo foo", word, "X", 1, 8));
         Assert.Equal(("ab", 0), TextSearch.ReplaceIn("abc", new SearchOptions("b$", Mode: SearchMode.Regex), "X", 0, 2));
         Assert.Equal(("aX\naX", 2), TextSearch.ReplaceIn("ab\nab", new SearchOptions("b$", Mode: SearchMode.Regex), "X", 0, 5));
         Assert.Equal(("bc", 0), TextSearch.ReplaceIn("abcd", new SearchOptions("c", WholeWord: true), "X", 1, 3));
+    }
+
+    [Fact]
+    public void SearchInSeveralRanges_FindsOnlyInsideThem_InOrder_AndWrapsAround()
+    {
+        // The lines of a block selection over "ya": "a" at 1, 4, 7, 10, of which 4 and 10 are in the block. The block's
+        // surrounding range (3, 11) holds 7 too.
+        const string text = "xa ya\nxa ya";
+        (int, int)[] block = [(3, 5), (9, 11)];
+        var a = new SearchOptions("a");
+        Assert.Equal([4, 10], TextSearch.FindAll(text, a, ranges: block).Select(h => h.Offset));
+        Assert.Equal(4, TextSearch.FindNext(text, a, 0, forward: true, block)!.Index);
+        Assert.Equal(10, TextSearch.FindNext(text, a, 5, forward: true, block)!.Index);
+        Assert.Equal(4, TextSearch.FindNext(text, a, 11, forward: true, block)!.Index); // wraps
+        Assert.Null(TextSearch.FindNext(text, a with { WrapAround = false }, 11, forward: true, block));
+        Assert.Equal(4, TextSearch.FindNext(text, a, 10, forward: false, block)!.Index);
+        Assert.Equal(10, TextSearch.FindNext(text, a, 4, forward: false, block)!.Index); // wraps
     }
 
     [Fact]

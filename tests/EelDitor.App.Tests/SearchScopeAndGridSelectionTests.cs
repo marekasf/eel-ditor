@@ -75,6 +75,34 @@ public class SearchScopeAndGridSelectionTests
     }
 
     [AvaloniaFact]
+    public void ABlockSelectionAsTheScope_IsSearchedAndReplacedInsideTheBlockOnly()
+    {
+        // The scope was SelectionStart..SelectionStart+SelectionLength: for a block (Alt) selection that is everything
+        // from its top-left to its bottom-right corner, and Replace All changed the text beside the block too.
+        const string source = "xa ya\nxa ya\nxa ya";
+        var (w, doc) = Open(source, wrap: false);
+        var area = w.Editor.TextArea;
+        area.Selection = new AvaloniaEdit.Editing.RectangleSelection(area,
+            new AvaloniaEdit.TextViewPosition(1, 4), new AvaloniaEdit.TextViewPosition(2, 6));
+        w.RunCommand("search.replace"); // a multi-line selection becomes the scope
+        Dispatcher.UIThread.RunJobs();
+        var bar = w.FindBarControl!;
+        Assert.Equal(SearchScope.Selection, bar.Scope);
+        bar.FindText = "a";
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.True(bar.HandleKey(new KeyEventArgs { Key = Key.Enter, KeyModifiers = KeyModifiers.Alt })); // Find All
+        var results = Assert.Single(w.GetVisualDescendants().OfType<ResultsPanel>());
+        Assert.Equal([4, 10], results.Current!.Rows.Where(r => r.Hit is not null).Select(r => r.Hit!.Offset));
+
+        bar.ReplaceText = "Q";
+        Assert.True(bar.HandleKey(new KeyEventArgs { Key = Key.A, KeyModifiers = KeyModifiers.Alt })); // Replace All
+        Assert.Equal("xa yQ\nxa yQ\nxa ya", doc.Document.Text);
+        doc.Document.UndoStack.Undo();
+        Assert.Equal(source, doc.Document.Text); // one undo step
+    }
+
+    [AvaloniaFact]
     public void ShiftArrow_OnATableRowWithoutCells_DoesNotThrow()
     {
         // A lone "|" is a table row without cells; Shift+Left/Right there threw from Math.Clamp(…, 0, -1).

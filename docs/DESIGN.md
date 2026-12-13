@@ -120,7 +120,10 @@ test builds away from the running app's folder.
   - **Encrypted on Windows** with DPAPI for the current user (crypt32 called directly, no package): an
     administrator, another account, or the disk read in another computer cannot read the backups; it costs
     milliseconds. After an administrator resets the user's password the key is gone: such a backup is renamed
-    `.unreadable` and logged, and the program goes on. On Linux and macOS the folder is the owner's only (700).
+    `.unreadable` and logged, and the program goes on. Only a damaged or undecryptable backup is: one that cannot
+    be opened now (a sharing violation: a backup program, or its window replacing it) or that a newer version wrote
+    is skipped and kept. **Why:** any `IOException` set the backup aside for good, a running window's included, and
+    it was never restored after that window crashed. On Linux and macOS the folder is the owner's only (700).
   - **Several windows:** each window holds a lock file in the backup folder while it runs and takes over only the
     backups of windows whose lock is free (closed or crashed), so `--new-window` never takes a running window's work.
   - **Crashes:** an error nothing caught makes a last synchronous backup of every document before the process goes
@@ -950,7 +953,9 @@ diff-friendly mode.
   multi-line selection when the bar opens, or from the editor's selection when "Selection" is chosen by hand (an empty
   selection keeps the remembered range). Find, Find All, Replace and Replace All stay inside it; switching documents
   drops it and goes back to "Document". A selected match is replaced only if it is a match in the whole text (a
-  whole-word match must not continue past the selection) and lies inside the scope.
+  whole-word match must not continue past the selection) and lies inside the scope. A block (Alt) selection gives
+  one range per line (`Selection.Segments`). **Why:** its SelectionStart/SelectionLength cover everything from the
+  top-left to the bottom-right corner, and Replace All changed the text left and right of the block too.
 - **Searches never cut the text** (`TextSearch.MatchesIn`, `FindNext`, `ReplaceIn`): a scope or the caret limits
   where a match may lie, but the regex runs on the whole text. **Why:** `text[s..e]` and `Regex.Match(text, s, len)`
   make the cut's edges the text's edges, so Whole word, `^`, `$` and lookarounds matched there ("foo" of "xfoo" in a

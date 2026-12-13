@@ -23,7 +23,8 @@ public partial class MainWindow
     private TextDocument? _searchScopeDocument;
     private SearchOptions? _lastSearch;
     private CancellationTokenSource? _fileSearchCts;
-    private TextAnchor? _scopeStart, _scopeEnd;
+    /// <summary>The remembered "Selection" scope: one range, or one per line of a block (Alt) selection.</summary>
+    private List<(TextAnchor Start, TextAnchor End)>? _scope;
     private int _incrementalFrom;
     private TextEditor SearchEditor => _diffView?.ActiveEditor ?? Editor;
     private bool CanReplaceInSearchEditor => _diffView is { } diff
@@ -51,8 +52,7 @@ public partial class MainWindow
             // Choosing "Selection" by hand takes the editor's selection as the scope (an empty one keeps the remembered scope).
             bar.ScopeChanged += () =>
             {
-                if (bar.Scope == SearchScope.Selection && SearchEditor.SelectionLength > 0)
-                    SetSearchScope(SearchEditor.SelectionStart, SearchEditor.SelectionStart + SearchEditor.SelectionLength);
+                if (bar.Scope == SearchScope.Selection && SearchEditor.SelectionLength > 0) SetSearchScopeFromSelection();
             };
             bar.NextRequested += forward => FindFromBar(forward);
             bar.ReplaceRequested += ReplaceFromBar;
@@ -110,7 +110,7 @@ public partial class MainWindow
         if (selected.Length > 0 && multiLine)
         {
             // A multi-line selection becomes the search scope, like in Visual Studio.
-            SetSearchScope(SearchEditor.SelectionStart, SearchEditor.SelectionStart + SearchEditor.SelectionLength);
+            SetSearchScopeFromSelection();
             bar.Scope = SearchScope.Selection;
         }
         else if (bar.Scope == SearchScope.Selection) bar.Scope = SearchScope.Document;
@@ -122,36 +122,49 @@ public partial class MainWindow
         UpdateFindBar(incremental: false);
     }
 
-    private void SetSearchScope(int start, int end)
+    /// <summary>
+    /// The editor's selection becomes the scope. A block (Alt) selection gives one range per line: its
+    /// SelectionStart/SelectionLength span everything from the top-left to the bottom-right corner, the text left and
+    /// right of the block included, and Replace All changed that text too.
+    /// </summary>
+    private void SetSearchScopeFromSelection()
     {
-        _searchScopeDocument = SearchEditor.Document;
-        _scopeStart = SearchEditor.Document.CreateAnchor(start);
-        _scopeStart.MovementType = AnchorMovementType.BeforeInsertion;
-        _scopeStart.SurviveDeletion = true;
-        _scopeEnd = SearchEditor.Document.CreateAnchor(end);
-        _scopeEnd.MovementType = AnchorMovementType.AfterInsertion;
-        _scopeEnd.SurviveDeletion = true;
+        var doc = SearchEditor.Document;
+        _searchScopeDocument = doc;
+        _scope = [.. SearchEditor.TextArea.Selection.Segments
+            .Select(s => (Anchor(s.StartOffset, AnchorMovementType.BeforeInsertion), Anchor(s.EndOffset, AnchorMovementType.AfterInsertion)))];
+
+        TextAnchor Anchor(int offset, AnchorMovementType movement)
+        {
+            var a = doc.CreateAnchor(Math.Clamp(offset, 0, doc.TextLength));
+            a.MovementType = movement;
+            a.SurviveDeletion = true;
+            return a;
+        }
     }
 
     private void CloseFindBar()
     {
         if (_findBar is null) return;
         _findBar.IsVisible = false;
-        _scopeStart = _scopeEnd = null;
+        _scope = null;
         _searchScopeDocument = null;
         if (_searchHighlighter is not null) _searchHighlighter.Regex = null;
         _searchHighlightedView?.InvalidateLayer(KnownLayer.Selection);
         SearchEditor.TextArea.Focus();
     }
 
-    /// <summary>The text range searched by the bar: the remembered selection, or the whole document.</summary>
-    private (int Start, int End) BarRange()
+    /// <summary>
+    /// The text ranges searched by the bar, in text order: the remembered selection (one range per line of a block
+    /// selection; none when it is lost), or the whole document.
+    /// </summary>
+    private List<(int Start, int End)> BarRanges()
     {
-        if (_findBar?.Scope == SearchScope.Selection)
-            return ReferenceEquals(_searchScopeDocument, SearchEditor.Document)
-                && _scopeStart is { IsDeleted: false } s && _scopeEnd is { IsDeleted: false } e
-                ? (s.Offset, Math.Max(s.Offset, e.Offset)) : (0, 0);
-        return (0, SearchEditor.Document.TextLength);
+        if (_findBar?.Scope != SearchScope.Selection) return [(0, SearchEditor.Document.TextLength)];
+        if (!ReferenceEquals(_searchScopeDocument, SearchEditor.Document) || _scope is null) return [];
+        return [.. _scope.Where(r => !r.Start.IsDeleted && !r.End.IsDeleted)
+            .Select(r => (r.Start.Offset, Math.Max(r.Start.Offset, r.End.Offset)))
+            .Where(r => r.Item2 > r.Item1).OrderBy(r => r.Item1)];
     }
 
     /// <summary>Re-highlights, recounts and (while typing) jumps to the first match after where the search started.</summary>
@@ -177,19 +190,21 @@ public partial class MainWindow
         Highlight(options);
         if (incremental && bar.IsFocusWithin)
         {
-            var (s, e) = BarRange();
-            int from = Math.Clamp(_incrementalFrom, s, e);
-            var m = SafeMatch(regex, SearchEditor.Document.Text, from, e) ?? SafeMatch(regex, SearchEditor.Document.Text, s, e);
+            var ranges = BarRanges();
+            int from = _incrementalFrom;
+            string text = SearchEditor.Document.Text;
+            var m = SafeMatch(regex, text, [.. ranges.Where(r => r.End > from).Select(r => (Math.Max(r.Start, from), r.End))])
+                ?? SafeMatch(regex, text, ranges);
             if (m is not null) SelectMatch(m.Index, m.Length);
         }
         UpdateCount(regex);
     }
 
-    private static Match? SafeMatch(Regex regex, string text, int from, int end)
+    private static Match? SafeMatch(Regex regex, string text, List<(int Start, int End)> ranges)
     {
         try
         {
-            return TextSearch.MatchesIn(regex, text, from, end).FirstOrDefault(m => m.Length > 0);
+            return TextSearch.MatchesIn(regex, text, ranges).FirstOrDefault(m => m.Length > 0);
         }
         catch (RegexMatchTimeoutException) { return null; }
     }
@@ -197,12 +212,12 @@ public partial class MainWindow
     private void UpdateCount(Regex regex)
     {
         if (_findBar is null) return;
-        var (s, e) = BarRange();
+        var ranges = BarRanges();
         string text = SearchEditor.Document.Text;
         int total = 0, current = 0;
         try
         {
-            foreach (var m in TextSearch.MatchesIn(regex, text, s, e))
+            foreach (var m in TextSearch.MatchesIn(regex, text, ranges))
             {
                 if (m.Length == 0) continue;
                 total++;
@@ -247,10 +262,10 @@ public partial class MainWindow
         {
             int count = _findBar.Scope switch
             {
-                SearchScope.OpenDocuments => _files.Documents.Sum(d => ReplaceAllIn(d, options, _findBar.ReplaceText, inSelection: false)),
+                SearchScope.OpenDocuments => _files.Documents.Sum(d => ReplaceAllIn(d, options, _findBar.ReplaceText)),
                 SearchScope.Selection => ReplaceInRange(options, _findBar.ReplaceText),
                 _ when _diffView is not null => ReplaceInRange(options, _findBar.ReplaceText),
-                _ => ReplaceAllIn(_active, options, _findBar.ReplaceText, inSelection: false),
+                _ => ReplaceAllIn(_active, options, _findBar.ReplaceText),
             };
             SetStatusMessage(Loc.T("Find.Replaced", count));
             UpdateFindBar(incremental: false);
@@ -260,12 +275,19 @@ public partial class MainWindow
 
     private int ReplaceInRange(SearchOptions options, string replacement)
     {
-        var (s, e) = BarRange();
-        if (s == e) return 0;
         var doc = SearchEditor.Document;
-        var (text, count) = TextSearch.ReplaceIn(doc.Text, options, replacement, s, e);
-        if (count > 0) doc.Replace(s, e - s, text);
-        return count;
+        string all = doc.Text;
+        // From the last range back, so that the offsets of the ones before stay right; one undo step.
+        var changes = BarRanges().Select(r => (r.Start, r.End, Result: TextSearch.ReplaceIn(all, options, replacement, r.Start, r.End)))
+            .Where(c => c.Result.Count > 0).Reverse().ToList();
+        if (changes.Count == 0) return 0;
+        doc.BeginUpdate();
+        try
+        {
+            foreach (var (s, e, (text, _)) in changes) doc.Replace(s, e - s, text);
+        }
+        finally { doc.EndUpdate(); }
+        return changes.Sum(c => c.Result.Count);
     }
 
     private void FindAllFromBar()
@@ -276,18 +298,18 @@ public partial class MainWindow
         try
         {
             if (_findBar.Scope == SearchScope.OpenDocuments) ShowHitsForDocuments(_files.Documents.ToList(), options);
-            else FindAllInView(options, _findBar.Scope == SearchScope.Selection ? BarRange() : null);
+            else FindAllInView(options, _findBar.Scope == SearchScope.Selection ? BarRanges() : null);
         }
         catch (RegexMatchTimeoutException) { _findBar.SetStatus(Loc.T("Find.Timeout"), error: true); }
     }
 
     /// <summary>"Find all" in what is shown: the comparison's editor while comparing, else the active document.</summary>
-    private void FindAllInView(SearchOptions options, (int Start, int End)? range)
+    private void FindAllInView(SearchOptions options, IReadOnlyList<(int Start, int End)>? range)
     {
         if (_diffView is { } diff)
         {
             var target = new DiffSearchTarget(new WeakReference<TextEditor>(SearchEditor), diff.ActiveEditorTitle);
-            var hits = TextSearch.FindAll(SearchEditor.Document.Text, options, key: target, range: range);
+            var hits = TextSearch.FindAll(SearchEditor.Document.Text, options, key: target, ranges: range);
             FindWindow.Push(_settings.FindHistory, options.Pattern);
             ShowSearchResults();
             var set = Results.Begin(Loc.T("Results.Header", options.Pattern, target.Title));
@@ -302,7 +324,7 @@ public partial class MainWindow
     /// <summary>"Replace all" in what is shown: the comparison's editor while comparing (if it can be edited), else the active document.</summary>
     private int ReplaceAllInView(SearchOptions options, string replacement)
     {
-        if (_diffView is null) return ReplaceAllIn(_active, options, replacement, inSelection: false);
+        if (_diffView is null) return ReplaceAllIn(_active, options, replacement);
         if (!CanReplaceInSearchEditor) return 0;
         var doc = SearchEditor.Document;
         var (text, count) = TextSearch.ReplaceAll(doc.Text, options, replacement);
@@ -360,7 +382,7 @@ public partial class MainWindow
                 dlg.ShowMessage(Loc.T("Find.Replaced", ReplaceAllInView(options, dlg.ReplaceText)));
                 break;
             case (FindAction.ReplaceAll, FilesScope.OpenDocuments):
-                dlg.ShowMessage(Loc.T("Find.Replaced", _files.Documents.Sum(d => ReplaceAllIn(d, options, dlg.ReplaceText, inSelection: false))));
+                dlg.ShowMessage(Loc.T("Find.Replaced", _files.Documents.Sum(d => ReplaceAllIn(d, options, dlg.ReplaceText))));
                 break;
             case (FindAction.ReplaceAll, FilesScope.Folder):
                 await ReplaceInFilesAsync(options, dlg.FileOptions, dlg.ReplaceText);
@@ -374,14 +396,14 @@ public partial class MainWindow
     {
         var doc = SearchEditor.Document;
         string text = doc.Text;
-        var (rs, re) = _findBar is { IsVisible: true } ? BarRange() : (0, text.Length);
-        if (rs == re && _findBar?.Scope == SearchScope.Selection) return false;
+        // Inside the remembered selection only, if there is one.
+        var ranges = _findBar is { IsVisible: true } ? BarRanges() : null;
+        if (ranges is [] && _findBar?.Scope == SearchScope.Selection) return false;
         int start = forward ? SearchEditor.SelectionStart + SearchEditor.SelectionLength : SearchEditor.SelectionStart;
         Match? m;
         try
         {
-            // Inside the remembered selection only, if there is one.
-            m = TextSearch.FindNext(text, options, start, forward, rs == 0 && re == text.Length ? null : (rs, re));
+            m = TextSearch.FindNext(text, options, start, forward, ranges);
         }
         catch (RegexMatchTimeoutException) { SetStatusMessage(Loc.T("Find.Timeout")); return false; }
         catch (ArgumentException) { return false; }
@@ -423,9 +445,8 @@ public partial class MainWindow
     {
         var editor = SearchEditor;
         var doc = editor.Document;
-        var (start, end) = BarRange();
         int offset = editor.SelectionStart, length = editor.SelectionLength;
-        if (length > 0 && offset >= start && offset + length <= end)
+        if (length > 0 && BarRanges().Any(r => offset >= r.Start && offset + length <= r.End))
         {
             // Replace the current selection if it is a match.
             try
@@ -445,17 +466,10 @@ public partial class MainWindow
         if (!Find(options, forward)) SetStatusMessage(Loc.T("Find.NotFound", options.Pattern));
     }
 
-    private int ReplaceAllIn(EditorDocument? target, SearchOptions options, string replacement, bool inSelection)
+    private int ReplaceAllIn(EditorDocument? target, SearchOptions options, string replacement)
     {
         if (target is null) return 0;
         var doc = target.Document;
-        if (inSelection && ReferenceEquals(target, _active) && Editor.SelectionLength > 0)
-        {
-            var seg = Editor.TextArea.Selection.SurroundingSegment;
-            var (newText, count) = TextSearch.ReplaceAll(doc.GetText(seg), options, replacement);
-            if (count > 0) doc.Replace(seg.Offset, seg.Length, newText);
-            return count;
-        }
         var (text, n) = TextSearch.ReplaceAll(doc.Text, options, replacement);
         if (n > 0)
         {
@@ -469,14 +483,14 @@ public partial class MainWindow
 
     // ---------------------------------------------------------------- find all / in files
 
-    private void ShowHitsForDocuments(IReadOnlyList<EditorDocument> docs, SearchOptions options, (int Start, int End)? range = null)
+    private void ShowHitsForDocuments(IReadOnlyList<EditorDocument> docs, SearchOptions options, IReadOnlyList<(int Start, int End)>? range = null)
     {
         FindWindow.Push(_settings.FindHistory, options.Pattern);
         ShowSearchResults();
         var set = Results.Begin(Loc.T("Results.Header", options.Pattern, docs.Count == 1 ? docs[0].FileName : Loc.T("Results.OpenDocs")));
         foreach (var d in docs)
         {
-            var hits = TextSearch.FindAll(d.Document.Text, options, d.FilePath, d, range: range);
+            var hits = TextSearch.FindAll(d.Document.Text, options, d.FilePath, d, ranges: range);
             if (hits.Count > 0)
                 Results.AddHits(set, d.FilePath is null ? hits.Select(h => h with { FilePath = null, DocumentKey = d }).ToList() : hits);
         }
@@ -562,7 +576,7 @@ public partial class MainWindow
             if (_files.FindByPath(path) is { } open)
             {
                 // Open files are changed in the buffer (undoable), not on disk.
-                replaced += ReplaceAllIn(open, options, replacement, inSelection: false);
+                replaced += ReplaceAllIn(open, options, replacement);
                 continue;
             }
             try
@@ -655,7 +669,7 @@ public partial class MainWindow
 
     private void OnActiveDocumentChangedForSearch()
     {
-        _scopeStart = _scopeEnd = null;
+        _scope = null;
         _searchScopeDocument = null;
         DetachSearchHighlighter();
         _incrementalFrom = SearchEditor.SelectionStart;

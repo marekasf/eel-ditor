@@ -27,6 +27,27 @@ public class BackupTests
         Dispatcher.UIThread.RunJobs();
     }
 
+    [Fact]
+    public void ABackupThatCannotBeReadForAMoment_OrIsOfANewerVersion_IsKept()
+    {
+        // Every IOException set a backup aside as ".unreadable" for good, even one held for a moment by a backup
+        // program or being replaced by its window; a newer version's backup was set aside too.
+        string dir = TestDirs.New();
+        var header = new BackupHeader { Id = BackupFile.NewId(), Instance = BackupFile.NewId(), Path = @"C:\x\notes.md" };
+        BackupFile.Write(dir, header, "unsaved");
+        string path = BackupFile.PathOf(dir, header.Id);
+        string newer = BackupFile.PathOf(dir, BackupFile.NewId());
+        File.WriteAllBytes(newer, [.. "EELBAK"u8, 2, 0, 1, 2, 3]);
+        using var backups = new DocumentBackups(dir);
+
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.Empty(backups.Claimable());
+        Assert.True(File.Exists(path));
+        Assert.Equal("unsaved", Assert.Single(backups.Claimable()).Text);
+        Assert.True(File.Exists(newer));
+        Assert.Empty(Directory.GetFiles(dir, "*.unreadable"));
+    }
+
     private static MainWindow Start(params string[] args)
     {
         var w = new MainWindow(new AppSettings(), args);

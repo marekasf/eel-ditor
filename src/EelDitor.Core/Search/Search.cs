@@ -134,24 +134,41 @@ public static class TextSearch
 
     /// <summary>
     /// Finds the next match starting at <paramref name="start"/> (forward) or ending before it (backward), inside
-    /// <paramref name="range"/> if given. The whole text is searched, never a cut-out part: Whole word, <c>^</c>,
-    /// <c>$</c> and lookarounds see the text beyond the caret and the range (a cut-out part ends there, so
-    /// <c>foo</c> searched backward from inside "foobar" was taken for a whole word).
+    /// <paramref name="ranges"/> if given (in text order, not overlapping: the lines of a block selection). The whole
+    /// text is searched, never a cut-out part: Whole word, <c>^</c>, <c>$</c> and lookarounds see the text beyond the
+    /// caret and the ranges (a cut-out part ends there, so <c>foo</c> searched backward from inside "foobar" was taken
+    /// for a whole word).
     /// </summary>
-    public static Match? FindNext(string text, SearchOptions options, int start, bool forward, (int Start, int End)? range = null)
+    public static Match? FindNext(string text, SearchOptions options, int start, bool forward,
+        IReadOnlyList<(int Start, int End)>? ranges = null)
     {
         if (options.Pattern.Length == 0) return null;
         var regex = options.ToRegex(rightToLeft: !forward);
-        int rs = Math.Clamp(range?.Start ?? 0, 0, text.Length), re = Math.Clamp(range?.End ?? text.Length, rs, text.Length);
-        start = Math.Clamp(start, rs, re);
-        // Right to left, a match found from "start" ends at or before it.
-        var m = Inside(regex.Match(text, start));
-        if (m is { Length: 0 } && forward && m.Index == start && start < re)
-            m = Inside(regex.Match(text, start + 1));
-        if (m is not null || !options.WrapAround) return m;
-        return Inside(regex.Match(text, forward ? rs : re));
+        var list = (ranges ?? [(0, text.Length)])
+            .Select(r => (Start: Math.Clamp(r.Start, 0, text.Length), End: Math.Clamp(r.End, Math.Clamp(r.Start, 0, text.Length), text.Length)))
+            .ToList();
+        if (!forward) list.Reverse();
+        foreach (var r in list)
+        {
+            if (forward ? r.End < start : r.Start > start) continue;
+            if (In(r, Math.Clamp(start, r.Start, r.End)) is { } m) return m;
+        }
+        if (!options.WrapAround) return null;
+        foreach (var r in list)
+            if (In(r, forward ? r.Start : r.End) is { } m) return m;
+        return null;
 
-        Match? Inside(Match found) => found.Success && found.Index >= rs && found.Index + found.Length <= re ? found : null;
+        Match? In((int Start, int End) r, int from)
+        {
+            // Right to left, a match found from "from" ends at or before it.
+            var m = Inside(regex.Match(text, from));
+            // An empty match at the caret is where the last search stopped: go on past it.
+            if (m is { Length: 0 } && forward && m.Index == start && from < r.End)
+                m = Inside(regex.Match(text, from + 1));
+            return m;
+
+            Match? Inside(Match found) => found.Success && found.Index >= r.Start && found.Index + found.Length <= r.End ? found : null;
+        }
     }
 
     /// <summary>
@@ -167,16 +184,18 @@ public static class TextSearch
         }
     }
 
+    /// <summary>The matches lying wholly in one of <paramref name="ranges"/> (in text order; empty ones are skipped).</summary>
+    public static IEnumerable<Match> MatchesIn(Regex regex, string text, IReadOnlyList<(int Start, int End)> ranges) =>
+        ranges.Where(r => r.End > r.Start).SelectMany(r => MatchesIn(regex, text, r.Start, r.End));
+
     public static List<SearchHit> FindAll(string text, SearchOptions options, string? filePath = null, object? key = null,
-        CancellationToken ct = default, (int Start, int End)? range = null)
+        CancellationToken ct = default, IReadOnlyList<(int Start, int End)>? ranges = null)
     {
         var hits = new List<SearchHit>();
         if (options.Pattern.Length == 0) return hits;
         var regex = options.ToRegex();
         var lineStarts = LineIndex.Build(text);
-        var (start, end) = range ?? (0, text.Length);
-        if (range is not null && start == end) return hits;
-        foreach (Match m in MatchesIn(regex, text, start, end))
+        foreach (Match m in ranges is null ? MatchesIn(regex, text, 0, text.Length) : MatchesIn(regex, text, ranges))
         {
             ct.ThrowIfCancellationRequested();
             int offset = m.Index;

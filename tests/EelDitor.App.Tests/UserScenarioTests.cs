@@ -337,6 +337,32 @@ public class UserScenarioTests
     }
 
     [AvaloniaFact]
+    public void SaveAsWithOnlyTheCaseChanged_IsARename_WhereTheFileSystemTellsCase()
+    {
+        // The check was case-insensitive everywhere: on Linux "notes.txt" saved as "Notes.txt" (another file there)
+        // was not taken for a rename, and the recent files kept only one of the two.
+        SettingsStore.UseDirectory(TestDirs.New());
+        string dir = TestDirs.New();
+        Directory.CreateDirectory(dir);
+        string path = Path.Combine(dir, "notes.txt"), other = Path.Combine(dir, "Notes.txt");
+        File.WriteAllText(path, "text\n");
+        var settings = new AppSettings { WindowWidth = 900 };
+        var w = new MainWindow(settings, [path]);
+        w.Show();
+        Until(() => w.StartupCompleted, 30);
+        var doc = ((OpenFilesModel)w.DataContext!).Documents.Single(d => d.FilePath == path);
+        settings.RecentFiles.Clear();
+        settings.RecentFiles.Add(path);
+
+        var saving = w.SaveToAsync(doc, other);
+        Until(() => saving.IsCompleted);
+        Assert.True(saving.Result);
+        bool caseSensitive = !OperatingSystem.IsWindows();
+        Assert.Equal(caseSensitive ? [other, path] : [path], settings.RecentFiles);
+        w.Close();
+    }
+
+    [AvaloniaFact]
     public void ANewDocumentSavedAsMarkdown_IsShownAsMarkdown()
     {
         SettingsStore.UseDirectory(TestDirs.New());
