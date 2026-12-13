@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **FIXED:** A git repository's own configuration could still make Eel-ditor run a program: a filter whose name contains "=", or one whose command only starts with "git-lfs". Neither is run now; the standard Git LFS filters work as before.
+- **FIXED:** Searching backward (Shift+F3) or inside a selection treated the caret or the selection's edges as the end of the text: Whole word found "foo" inside "foobar" or "xfoo", and `^`, `$` and lookarounds matched there. Replace All in a selection changed such matches too.
+
 - **FIXED:** With automatic reloading turned off, a file changed by another program no longer said that the editor had unsaved changes when it had none.
 - **CHANGED:** The "changed on disk" bar: "Keep mine" is now "Reject the changes on disk" and asks first, saying that the next save overwrites the other program's changes. "Compare" is no longer offered while that comparison is already open.
 - **NEW:** A comparison marks its changes on the scrollbars (added green, removed red, changed amber), so where they are in the file is seen without the Map.

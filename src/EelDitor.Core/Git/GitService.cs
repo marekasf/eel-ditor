@@ -783,7 +783,8 @@ public static class GitService
     /// diff.*.textconv and diff.*.command for every diff, blame and show, gpg.program for every log when
     /// log.showSignature is on. The editor runs status, diff and log on its own, so opening a file of such a folder ran
     /// its program. They are not run: fsmonitor is off (it only makes status faster), signatures are not shown, the
-    /// repository's filters are emptied (but git-lfs, which "git lfs install --local" writes there), its signing
+    /// repository's filters are emptied (but the exact git-lfs commands "git lfs install --local" writes there; a
+    /// filter whose name holds "=", which "-c" cannot name, stops git in that repository), its signing
     /// programs are git's defaults, and diffs are made without external programs and text conversion (the editor reads
     /// raw diffs). The user's own configuration (global, system) is trusted as it is.
     /// </summary>
@@ -901,15 +902,25 @@ public static class GitService
                 if (!IsRemoteAddress(k) && NetworkPathIn(value) is { } network && Files.FolderFiles.OnAnotherComputer(network, root))
                     return Refuse(network);
                 if (k.StartsWith("filter.", StringComparison.Ordinal) && k.LastIndexOf('.') is var last
-                    && k[(last + 1)..] is "clean" or "smudge" or "process"
-                    && !value.TrimStart().StartsWith("git-lfs ", StringComparison.Ordinal) && !value.TrimStart().StartsWith("git lfs ", StringComparison.Ordinal))
+                    && k[(last + 1)..] is "clean" or "smudge" or "process" && !IsLfsFilter(value))
+                {
+                    // "-c a=b" is split at the first "=": a filter named "x=y" could not be emptied.
+                    if (key.Contains('=')) return new(stamps, [], "git is not run in this repository: the name of one of its filters cannot be overridden.");
                     guards.AddRange(["-c", key + "=", "-c", key[..last] + ".required=false"]);
+                }
                 else if (DefaultSigningProgram(k) is { } program)
                     guards.AddRange(["-c", key + "=" + program]);
             }
         }
         return new(stamps, guards, null);
     }
+
+    /// <summary>
+    /// The commands "git lfs install --local" writes, exactly: emptying them would show every LFS file as changed. Any
+    /// other text is a shell command line ("git-lfs version; evil" runs both), so only these are kept.
+    /// </summary>
+    private static bool IsLfsFilter(string value) => value.Trim() is "git-lfs clean -- %f" or "git-lfs smudge -- %f"
+        or "git-lfs smudge --skip -- %f" or "git-lfs filter-process" or "git-lfs filter-process --skip";
 
     /// <summary>A program for signing and checking signatures that a repository may not choose: git's default for the key.</summary>
     private static string? DefaultSigningProgram(string key) => key switch

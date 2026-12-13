@@ -692,13 +692,17 @@ diff-friendly mode.
   its .git, and the editor runs status and diff by itself when a file is opened: `core.fsmonitor`, `filter.*.clean`
   and `diff.*.textconv/command` there ran their programs, and `gpg.program` with `log.showSignature` at every log.
   Every git call has `core.fsmonitor=false` and `log.showSignature=false`, the filters the repository's files define
-  emptied (git-lfs's excepted), its signing programs set to git's defaults, and diff-making commands
+  emptied, its signing programs set to git's defaults, and diff-making commands
   `--no-ext-diff --no-textconv` (`GitService.GuardsFor`). The editor reads those files itself first, one by one with
   `git config --file --no-includes` outside any repository: .git/config, config.worktree, the files they include, the
   submodules' configs. **Why:** a path to another computer in them (the .git file's gitdir, commondir, alternates,
   an include, `core.worktree`, `core.excludesFile` …) makes git connect there at the first status, and Windows
   offer the user's sign-in; git is then not run in that repository at all (remote addresses excepted: only fetch and
-  push use them). The user's own (global, system) configuration is trusted. Not covered: hooks and the programs of
+  push use them). Only the exact commands `git lfs install --local` writes (`git-lfs clean -- %f`, `git-lfs
+  filter-process` …) are kept, since emptying them shows every LFS file as changed. **Why exact:** a filter is a
+  shell command line, so anything that merely starts with `git-lfs` (`git-lfs version; evil`) runs the rest too. A
+  filter whose name holds `=` stops git in the repository: `-c` splits at the first `=`, so `-c filter.a=b.clean=`
+  sets `filter.a` and the filter stays (`GIT_CONFIG_COUNT` would take any key, but older git ignores it silently). The user's own (global, system) configuration is trusted. Not covered: hooks and the programs of
   fetch, push and signing commits, which run on what the user asks for (as in every git client).
 - **Paths in solutions and projects on another computer are left out** (`SolutionReader.Resolve`), for the same
   reason: opening a .sln looks at its projects at once.
@@ -947,6 +951,11 @@ diff-friendly mode.
   selection keeps the remembered range). Find, Find All, Replace and Replace All stay inside it; switching documents
   drops it and goes back to "Document". A selected match is replaced only if it is a match in the whole text (a
   whole-word match must not continue past the selection) and lies inside the scope.
+- **Searches never cut the text** (`TextSearch.MatchesIn`, `FindNext`, `ReplaceIn`): a scope or the caret limits
+  where a match may lie, but the regex runs on the whole text. **Why:** `text[s..e]` and `Regex.Match(text, s, len)`
+  make the cut's edges the text's edges, so Whole word, `^`, `$` and lookarounds matched there ("foo" of "xfoo" in a
+  selection starting after the x; "foo" of "foobar" searched backward from inside it). Backward search is a
+  right-to-left regex started at the caret. A match crossing the scope's edge is not found.
 - Comparison commands say what they do: "Diff vs HEAD", "Diff vs version on disk", "Diff vs another file…".
 - **Menus are shallow where work happens often:** tables have a top-level Table menu; the Markdown menu lists the
   heading levels in place (no submenu); the plain-text view of Markdown is a View option.

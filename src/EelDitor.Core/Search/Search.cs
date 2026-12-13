@@ -132,19 +132,39 @@ public static class TextSearch
     public const int MaxHitsPerFile = 10_000;
     private const int MaxPreview = 300;
 
-    /// <summary>Finds the next match starting at <paramref name="start"/> (forward) or ending before it (backward).</summary>
-    public static Match? FindNext(string text, SearchOptions options, int start, bool forward)
+    /// <summary>
+    /// Finds the next match starting at <paramref name="start"/> (forward) or ending before it (backward), inside
+    /// <paramref name="range"/> if given. The whole text is searched, never a cut-out part: Whole word, <c>^</c>,
+    /// <c>$</c> and lookarounds see the text beyond the caret and the range (a cut-out part ends there, so
+    /// <c>foo</c> searched backward from inside "foobar" was taken for a whole word).
+    /// </summary>
+    public static Match? FindNext(string text, SearchOptions options, int start, bool forward, (int Start, int End)? range = null)
     {
         if (options.Pattern.Length == 0) return null;
         var regex = options.ToRegex(rightToLeft: !forward);
-        start = Math.Clamp(start, 0, text.Length);
-        var m = forward ? regex.Match(text, start) : regex.Match(text, 0, start);
-        if (m.Success && m.Length == 0 && forward && m.Index == start && start < text.Length)
-            m = regex.Match(text, start + 1);
-        if (m.Success) return m;
-        if (!options.WrapAround) return null;
-        m = forward ? regex.Match(text, 0) : regex.Match(text);
-        return m.Success ? m : null;
+        int rs = Math.Clamp(range?.Start ?? 0, 0, text.Length), re = Math.Clamp(range?.End ?? text.Length, rs, text.Length);
+        start = Math.Clamp(start, rs, re);
+        // Right to left, a match found from "start" ends at or before it.
+        var m = Inside(regex.Match(text, start));
+        if (m is { Length: 0 } && forward && m.Index == start && start < re)
+            m = Inside(regex.Match(text, start + 1));
+        if (m is not null || !options.WrapAround) return m;
+        return Inside(regex.Match(text, forward ? rs : re));
+
+        Match? Inside(Match found) => found.Success && found.Index >= rs && found.Index + found.Length <= re ? found : null;
+    }
+
+    /// <summary>
+    /// The matches lying wholly in [<paramref name="start"/>, <paramref name="end"/>) of <paramref name="text"/>. They
+    /// are found in the whole text, so that Whole word, <c>^</c>, <c>$</c> and lookarounds see the text around the range.
+    /// </summary>
+    public static IEnumerable<Match> MatchesIn(Regex regex, string text, int start, int end)
+    {
+        for (var m = regex.Match(text, start); m.Success; m = m.NextMatch())
+        {
+            if (m.Index + m.Length > end) yield break; // the next ones start after this one
+            yield return m;
+        }
     }
 
     public static List<SearchHit> FindAll(string text, SearchOptions options, string? filePath = null, object? key = null,
@@ -156,11 +176,10 @@ public static class TextSearch
         var lineStarts = LineIndex.Build(text);
         var (start, end) = range ?? (0, text.Length);
         if (range is not null && start == end) return hits;
-        string searchedText = start == 0 && end == text.Length ? text : text[start..end];
-        foreach (Match m in regex.Matches(searchedText))
+        foreach (Match m in MatchesIn(regex, text, start, end))
         {
             ct.ThrowIfCancellationRequested();
-            int offset = start + m.Index;
+            int offset = m.Index;
             if (m.Length == 0 && options.Mode == SearchMode.Regex && hits.Count > 0 && hits[^1].Offset == offset) continue;
             int line = lineStarts.LineOf(offset);
             int ls = lineStarts.Start(line);
@@ -191,6 +210,27 @@ public static class TextSearch
         string repl = options.PrepareReplacement(replacement);
         string result = regex.Replace(text, m => { count++; return m.Result(repl); });
         return (result, count);
+    }
+
+    /// <summary>
+    /// Replaces the matches lying wholly in [<paramref name="start"/>, <paramref name="end"/>) (see
+    /// <see cref="MatchesIn"/>); returns the new text of that range and the count.
+    /// </summary>
+    public static (string Text, int Count) ReplaceIn(string text, SearchOptions options, string replacement, int start, int end)
+    {
+        if (options.Pattern.Length == 0) return (text[start..end], 0);
+        var regex = options.ToRegex();
+        string repl = options.PrepareReplacement(replacement);
+        var sb = new StringBuilder(end - start);
+        int pos = start, count = 0;
+        foreach (Match m in MatchesIn(regex, text, start, end))
+        {
+            sb.Append(text, pos, m.Index - pos).Append(m.Result(repl));
+            pos = m.Index + m.Length;
+            count++;
+        }
+        sb.Append(text, pos, end - pos);
+        return (sb.ToString(), count);
     }
 
     /// <summary>Line start offsets for mapping match positions to line numbers.</summary>

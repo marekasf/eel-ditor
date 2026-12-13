@@ -140,6 +140,45 @@ public sealed class GitServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task AFilterWhoseNameHoldsAnEqualsSign_IsNotRun()
+    {
+        if (!GitService.IsAvailable) return;
+        await InitRepoAsync();
+        // "-c filter.a=b.clean=" sets "filter.a" to "b.clean=": the guard missed such a filter and git ran it.
+        string marker = Path.Combine(_root, "ran.log").Replace('\\', '/');
+        File.WriteAllText(Path.Combine(_root, ".gitattributes"), "*.txt filter=a=b\n");
+        await Git("add", ".gitattributes");
+        await Git("commit", "-q", "-m", "attributes");
+        await File.AppendAllTextAsync(Path.Combine(_root, ".git", "config"), $"[filter \"a=b\"]\n\tclean = \"sh -c 'echo clean >> \\\"{marker}\\\"; cat'\"\n");
+        File.WriteAllText(Path.Combine(_root, "a.txt"), "one\ntwo\n");
+        File.SetLastWriteTimeUtc(Path.Combine(_root, "a.txt"), new DateTime(2020, 1, 1));
+
+        await GitService.StatusAsync(_root);
+        await GitService.Run(_root, ["diff", "HEAD"], CancellationToken.None);
+        Assert.False(File.Exists(marker), File.Exists(marker) ? File.ReadAllText(marker) : "");
+    }
+
+    [Fact]
+    public async Task AFilterThatOnlyStartsLikeGitLfs_IsNotRun()
+    {
+        if (!GitService.IsAvailable) return;
+        await InitRepoAsync();
+        // The shell runs the whole line: "git-lfs version; …" runs the rest too. (Not named "lfs": a global
+        // filter.lfs.process, which "git lfs install" writes, would be used in place of clean.)
+        string marker = Path.Combine(_root, "ran.log").Replace('\\', '/');
+        File.WriteAllText(Path.Combine(_root, ".gitattributes"), "*.txt filter=lfsx\n");
+        await Git("add", ".gitattributes");
+        await Git("commit", "-q", "-m", "attributes");
+        await Git("config", "filter.lfsx.clean", $"git-lfs version; echo clean >> '{marker}'; cat");
+        File.WriteAllText(Path.Combine(_root, "a.txt"), "one\ntwo\n");
+        File.SetLastWriteTimeUtc(Path.Combine(_root, "a.txt"), new DateTime(2020, 1, 1));
+
+        Assert.Contains((await GitService.StatusAsync(_root))!.Entries, e => e.RelativePath == "a.txt");
+        Assert.Equal(0, (await GitService.Run(_root, ["diff", "HEAD"], CancellationToken.None)).ExitCode);
+        Assert.False(File.Exists(marker), File.Exists(marker) ? File.ReadAllText(marker) : "");
+    }
+
+    [Fact]
     public void AProgramIsFoundInTheFoldersOfPath_NeverInTheCurrentFolder()
     {
         string planted = Path.Combine(_root, "planted"), installed = Path.Combine(_root, "installed");

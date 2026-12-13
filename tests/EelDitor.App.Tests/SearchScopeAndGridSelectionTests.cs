@@ -50,6 +50,31 @@ public class SearchScopeAndGridSelectionTests
     }
 
     [AvaloniaFact]
+    public void WholeWordInASelection_DoesNotTakeAWordCutByTheSelectionsEdge()
+    {
+        // The selection was searched as a text of its own: "foo" of "xfoo", cut at the selection's start, passed for a
+        // whole word in Find all, the count, Find next and Replace all (docs/CODE_REVIEW.md, 3).
+        const string source = "xfoo foo\nfoo";
+        var (w, doc) = Open(source, wrap: false);
+        w.RunCommand("search.replace");
+        Dispatcher.UIThread.RunJobs();
+        var bar = w.FindBarControl!;
+        bar.FindText = "foo";
+        Assert.True(bar.HandleKey(new KeyEventArgs { Key = Key.W, KeyModifiers = KeyModifiers.Alt }));
+        w.Editor.Select(1, 7); // "foo foo"
+        bar.Scope = SearchScope.Selection;
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.True(bar.HandleKey(new KeyEventArgs { Key = Key.Enter, KeyModifiers = KeyModifiers.Alt })); // Find All
+        var results = Assert.Single(w.GetVisualDescendants().OfType<ResultsPanel>());
+        Assert.Equal([5], results.Current!.Rows.Where(r => r.Hit is not null).Select(r => r.Hit!.Offset));
+
+        bar.ReplaceText = "bar";
+        Assert.True(bar.HandleKey(new KeyEventArgs { Key = Key.A, KeyModifiers = KeyModifiers.Alt })); // Replace All
+        Assert.Equal("xfoo bar\nfoo", doc.Document.Text);
+    }
+
+    [AvaloniaFact]
     public void ShiftArrow_OnATableRowWithoutCells_DoesNotThrow()
     {
         // A lone "|" is a table row without cells; Shift+Left/Right there threw from Math.Clamp(…, 0, -1).

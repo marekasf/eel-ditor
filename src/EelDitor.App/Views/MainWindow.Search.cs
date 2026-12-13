@@ -189,9 +189,7 @@ public partial class MainWindow
     {
         try
         {
-            var m = regex.Match(text, from, end - from);
-            while (m.Success && m.Length == 0) m = m.NextMatch();
-            return m.Success ? m : null;
+            return TextSearch.MatchesIn(regex, text, from, end).FirstOrDefault(m => m.Length > 0);
         }
         catch (RegexMatchTimeoutException) { return null; }
     }
@@ -204,7 +202,7 @@ public partial class MainWindow
         int total = 0, current = 0;
         try
         {
-            for (var m = regex.Match(text, s, e - s); m.Success; m = m.NextMatch())
+            foreach (var m in TextSearch.MatchesIn(regex, text, s, e))
             {
                 if (m.Length == 0) continue;
                 total++;
@@ -265,7 +263,7 @@ public partial class MainWindow
         var (s, e) = BarRange();
         if (s == e) return 0;
         var doc = SearchEditor.Document;
-        var (text, count) = TextSearch.ReplaceAll(doc.GetText(s, e - s), options, replacement);
+        var (text, count) = TextSearch.ReplaceIn(doc.Text, options, replacement, s, e);
         if (count > 0) doc.Replace(s, e - s, text);
         return count;
     }
@@ -382,16 +380,8 @@ public partial class MainWindow
         Match? m;
         try
         {
-            if (rs == 0 && re == text.Length) m = TextSearch.FindNext(text, options, start, forward);
-            else
-            {
-                // Search inside the remembered selection only.
-                m = TextSearch.FindNext(text[rs..re], options, Math.Clamp(start - rs, 0, re - rs), forward);
-                Highlight(options);
-                if (m is null) return false;
-                SelectMatch(rs + m.Index, m.Length);
-                return true;
-            }
+            // Inside the remembered selection only, if there is one.
+            m = TextSearch.FindNext(text, options, start, forward, rs == 0 && re == text.Length ? null : (rs, re));
         }
         catch (RegexMatchTimeoutException) { SetStatusMessage(Loc.T("Find.Timeout")); return false; }
         catch (ArgumentException) { return false; }
@@ -441,8 +431,8 @@ public partial class MainWindow
             try
             {
                 var regex = options.ToRegex();
-                var m = regex.Match(doc.GetText(start, end - start), offset - start);
-                if (m.Success && m.Index == offset - start && m.Length == length)
+                var m = regex.Match(doc.Text, offset);
+                if (m.Success && m.Index == offset && m.Length == length)
                 {
                     string r = m.Result(options.PrepareReplacement(replacement));
                     doc.Replace(offset, length, r);
