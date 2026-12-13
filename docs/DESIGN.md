@@ -126,6 +126,17 @@ test builds away from the running app's folder.
     it was never restored after that window crashed. On Linux and macOS the folder is the owner's only (700).
   - **Several windows:** each window holds a lock file in the backup folder while it runs and takes over only the
     backups of windows whose lock is free (closed or crashed), so `--new-window` never takes a running window's work.
+  - **The session belongs to the main window** (the one taking files from later starts, holding the single-instance
+    mutex). A `--new-window` window neither reads nor writes session.json while a main window runs; when it is the
+    only window left it does both (user's decision). **Why:** each window wrote its own list of files into the same
+    session.json a second after every change, and the last to write decided which files came back. Its unsaved
+    work is safe either way: backups do not depend on the session.
+  - **Settings are merged, not overwritten** (`SettingsStore.Save`): a window writes only the settings it changed
+    since it loaded (or last saved) them, into settings.json as it is now, under a named mutex; a changed list
+    (recent files, find history) keeps what another window added, and what this one removed stays out. A window
+    does not take over other windows' changes while it runs (its theme stays until restart). **Why:** every
+    process (a solution window, `--new-window`) wrote its whole copy loaded at its start: a theme or the recent
+    files changed in one window were undone when another saved.
   - **Writes of one backup** run one at a time, newest last (an older text never replaces a newer one), each with
     a temporary file of its own; temporaries older than an hour (a crash) are deleted at start. **Why:** the
     close-time write and a background one shared `<id>.eelbak.tmp`, and the second failed: the document was
@@ -159,6 +170,9 @@ test builds away from the running app's folder.
   - **Reloading** (by hand or because the file changed) gives way to edits made while the file was being read: the
     text stays, and the "changed on disk" bar offers to reload or compare. **Why:** the replace wiped what was typed
     during the read of a large file.
+  - **A deleted file that comes back with the same content** returns to its state before the deletion
+    (`EditorDocument.StateBeforeDeletion`), not to "changed on disk". **Why:** a branch switched away and back, or a
+    program saving by deleting and creating, left a bar offering to reload identical content.
   - **A file is read once**, however many ask for it while it is read (two clicks, the user and the session's
     restore): the later ones wait for the same read. **Why:** two documents of one file, the second save overwriting
     the first.

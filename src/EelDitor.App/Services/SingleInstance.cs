@@ -44,12 +44,36 @@ internal static class SingleInstance
     // Held for the lifetime of the first instance: later starts see it and connect; the first one does not wait at all.
     private static Mutex? _instanceMutex;
 
+    /// <summary>The name of the mutex the main window (the one taking files from later starts) holds while it runs.</summary>
+    internal static string MainWindowMutexName => @"Local\" + PipeName;
+
+    /// <summary>
+    /// True while a main window (not this process) runs: it holds the mutex. Probed by taking and giving back the
+    /// mutex at once; an abandoned one (a crashed window) counts as free.
+    /// </summary>
+    internal static bool AnotherMainWindowRuns()
+    {
+        try
+        {
+            using var mutex = new Mutex(initiallyOwned: false, MainWindowMutexName, out _);
+            bool taken;
+            try { taken = mutex.WaitOne(0); }
+            catch (AbandonedMutexException) { taken = true; }
+            if (taken) mutex.ReleaseMutex();
+            return !taken;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or WaitHandleCannotBeOpenedException)
+        {
+            return true; // cannot tell: do not overwrite what may be the main window's session
+        }
+    }
+
     internal static bool TryHandOver(string[] args, string pipeName, bool checkMutex = true)
     {
         if (args.Contains(NewWindowSwitch) || IsSolutionStart(args)) return false;
         if (checkMutex)
         {
-            _instanceMutex ??= new Mutex(initiallyOwned: false, @"Local\" + pipeName, out _);
+            _instanceMutex ??= new Mutex(initiallyOwned: false, @"Local\" + pipeName, out _); // = MainWindowMutexName
             bool first;
             try { first = _instanceMutex.WaitOne(0); }
             catch (AbandonedMutexException) { first = true; } // the previous instance crashed

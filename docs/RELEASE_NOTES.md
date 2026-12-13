@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **FIXED:** A second window started with `--new-window` opened the main window's files again and overwrote its list of open files, so the next start brought back whichever window had written last. It now shows only its own files and leaves the list alone, until it is the only window open.
+- **FIXED:** With a solution window (or a second window) open, a setting changed in one window (the theme, the recent files, the find history) was undone when the other window saved its settings. Each window now writes only what it changed.
+- **FIXED:** A file deleted and written back with the same content (a branch switched away and back, a program that saves by deleting and creating) kept the "changed on disk" bar.
+
 - **FIXED:** A git repository's own configuration could still make Eel-ditor run a program: a filter whose name contains "=", or one whose command only starts with "git-lfs". Neither is run now; the standard Git LFS filters work as before.
 - **FIXED:** Searching backward (Shift+F3) or inside a selection treated the caret or the selection's edges as the end of the text: Whole word found "foo" inside "foobar" or "xfoo", and `^`, `$` and lookarounds matched there. Replace All in a selection changed such matches too.
 - **FIXED:** With a block (Alt) selection as the find bar's scope, Find and Replace All also covered the text left and right of the block; they stay inside the block now.

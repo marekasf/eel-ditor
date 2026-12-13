@@ -630,11 +630,21 @@ public partial class MainWindow
             var stamp = FileMonitor.GetStamp(doc.FilePath);
             if (!stamp.Exists)
             {
-                if (doc.DiskState != DiskState.Deleted) doc.DiskState = DiskState.Deleted;
+                if (doc.DiskState != DiskState.Deleted)
+                {
+                    doc.StateBeforeDeletion = doc.DiskState;
+                    doc.DiskState = DiskState.Deleted;
+                }
                 return;
             }
-            if (doc.DiskState == DiskState.Deleted) doc.DiskState = DiskState.ChangedOnDisk;
-            if (stamp.LastWriteUtc == doc.LastWriteTimeUtc && stamp.Length == doc.FileSize) return;
+            // Back again: as before the deletion if the content is the same, else changed.
+            bool cameBack = doc.DiskState == DiskState.Deleted;
+            if (cameBack) doc.DiskState = DiskState.ChangedOnDisk;
+            if (stamp.LastWriteUtc == doc.LastWriteTimeUtc && stamp.Length == doc.FileSize)
+            {
+                if (cameBack) doc.DiskState = doc.StateBeforeDeletion;
+                return;
+            }
 
             // Ignore our own writes and touch-only changes: compare content hashes.
             string? hash = await Task.Run(() =>
@@ -646,7 +656,11 @@ public partial class MainWindow
             doc.LastWriteTimeUtc = stamp.LastWriteUtc;
             ResortByDate();
             doc.FileSize = stamp.Length;
-            if (hash == doc.LastKnownHash) return;
+            if (hash == doc.LastKnownHash)
+            {
+                if (cameBack) doc.DiskState = doc.StateBeforeDeletion;
+                return;
+            }
 
             if (!doc.IsDirty && _settings.AutoReloadUnmodified)
             {
@@ -690,6 +704,16 @@ public partial class MainWindow
     private string _sessionDirectory = SettingsStore.Directory;
     private bool _sessionRestored;
 
+    /// <summary>Started with <c>--new-window</c>: an extra window beside the main one.</summary>
+    private readonly bool _newWindow;
+
+    /// <summary>
+    /// Whether this window reads and writes the session: a <c>--new-window</c> window only while no main window runs
+    /// (it is then the only one). Each window wrote its own list of files into the same session.json, and the last
+    /// to write decided which files came back at the next start (user's decision; a solution window has its own).
+    /// </summary>
+    private bool OwnsSession => !_newWindow || _solutionPath is not null || !SingleInstance.AnotherMainWindowRuns();
+
     /// <summary>True once the previous session and the command-line files have been opened.</summary>
     internal bool StartupCompleted => _sessionRestored;
 
@@ -722,6 +746,7 @@ public partial class MainWindow
         // compare them from the Git tab do not count.
         if (_gitOnlyStartup && _files.Documents.All(doc => doc.FilePath is null || doc.OpenedToCompare)) return;
         _gitOnlyStartup = false;
+        if (!OwnsSession) return;
         if (_active is not null)
         {
             _active.CaretOffset = Editor.CaretOffset;
@@ -756,7 +781,8 @@ public partial class MainWindow
     /// </summary>
     private async Task RestoreSessionAsync(Func<Task> openLaunchFiles, IReadOnlySet<string> launchFiles)
     {
-        var session = SettingsStore.LoadSession(_sessionDirectory);
+        // An extra window beside the main one shows only its own files: the session's are open there already.
+        var session = OwnsSession ? SettingsStore.LoadSession(_sessionDirectory) : new Session();
         bool launching = launchFiles.Count > 0;
         int restored = await RestoreSessionDocumentsAsync(session, async f =>
             {

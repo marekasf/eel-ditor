@@ -42,6 +42,7 @@ public partial class MainWindow : Window
     public MainWindow(AppSettings settings, string[] args)
     {
         _settings = settings;
+        _newWindow = args.Contains(SingleInstance.NewWindowSwitch);
         EelDitor.App.Editor.WidgetGenerator.Scale = settings.ImageScale;
         InitializeComponent();
         StartupTrace.Mark("  xaml loaded");

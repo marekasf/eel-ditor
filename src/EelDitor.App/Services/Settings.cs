@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 
 namespace EelDitor.App.Services;
@@ -109,6 +110,7 @@ public sealed class Session
 [JsonSourceGenerationOptions(WriteIndented = true, UseStringEnumConverter = true)]
 [JsonSerializable(typeof(AppSettings))]
 [JsonSerializable(typeof(Session))]
+[JsonSerializable(typeof(System.Text.Json.Nodes.JsonObject))]
 internal partial class SettingsJsonContext : JsonSerializerContext;
 
 public static class SettingsStore
@@ -150,9 +152,19 @@ public static class SettingsStore
 
     private static string SettingsPath => Path.Combine(Directory, "settings.json");
 
+    /// <summary>
+    /// What each loaded settings object held when it was read or last saved: <see cref="Save"/> writes only what
+    /// changed since then, over what the file holds now.
+    /// </summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<AppSettings, JsonObject> Baselines = new();
+
+    private static JsonObject ToJson(AppSettings settings) =>
+        (JsonObject)JsonSerializer.SerializeToNode(settings, SettingsJsonContext.Default.AppSettings)!;
+
     public static AppSettings Load()
     {
         var settings = Read(SettingsPath, SettingsJsonContext.Default.AppSettings) ?? new AppSettings();
+        Baselines.AddOrUpdate(settings, ToJson(settings));
         // Cascadia Mono/Code are installed as variable fonts; the editor draws their bold as regular, so Markdown
         // bold would not show. Switch to the default once (the user can pick another font afterwards).
         if (!settings.BoldFontChecked)
@@ -164,7 +176,79 @@ public static class SettingsStore
         return settings;
     }
 
-    public static void Save(AppSettings settings) => Write(SettingsPath, settings, SettingsJsonContext.Default.AppSettings);
+    /// <summary>
+    /// Writes the settings this object changed since it was loaded (or last saved) into what settings.json holds now;
+    /// the rest of the file stays as another window may have written it. A list changed here keeps the entries
+    /// another window added (recent files, find history). <b>Why:</b> every window (a solution window, a
+    /// <c>--new-window</c>) wrote its whole copy, loaded at its start: a theme or the recent files changed in one
+    /// window were undone when another saved. An object that was not loaded (tests) is written whole.
+    /// </summary>
+    public static void Save(AppSettings settings)
+    {
+        var current = ToJson(settings);
+        if (!Baselines.TryGetValue(settings, out var baseline))
+        {
+            WriteJson(SettingsPath, current);
+            return;
+        }
+        // One window at a time reads and writes the file.
+        using var gate = new Mutex(initiallyOwned: false, @"Local\EelDitor-settings-" + SingleInstance.StableHash(SettingsPath.ToLowerInvariant()).ToString("X16"), out _);
+        bool held;
+        try { held = gate.WaitOne(TimeSpan.FromSeconds(2)); }
+        catch (AbandonedMutexException) { held = true; }
+        try
+        {
+            var onDisk = ReadJson(SettingsPath) ?? new JsonObject();
+            foreach (var (name, value) in current)
+            {
+                var before = baseline[name];
+                if (JsonNode.DeepEquals(value, before)) continue; // not changed here: the file's value stays
+                onDisk[name] = value is JsonArray mine && before is JsonArray old && onDisk[name] is JsonArray theirs
+                    ? MergeLists(mine, old, theirs)
+                    : value?.DeepClone();
+            }
+            WriteJson(SettingsPath, onDisk);
+            Baselines.AddOrUpdate(settings, current);
+        }
+        finally
+        {
+            if (held) gate.ReleaseMutex();
+        }
+    }
+
+    /// <summary>
+    /// A list changed here (<paramref name="mine"/>, from <paramref name="old"/>) merged with the file's
+    /// (<paramref name="theirs"/>): this window's list first, then what another window added; what this window
+    /// removed stays out. No longer than the longer of the two.
+    /// </summary>
+    internal static JsonArray MergeLists(JsonArray mine, JsonArray old, JsonArray theirs)
+    {
+        var result = new JsonArray();
+        foreach (var item in mine) result.Add(item?.DeepClone());
+        foreach (var item in theirs)
+        {
+            if (result.Any(r => JsonNode.DeepEquals(r, item))) continue;
+            if (old.Any(o => JsonNode.DeepEquals(o, item))) continue; // removed here, or pushed out of the list
+            result.Add(item?.DeepClone());
+        }
+        int max = Math.Max(mine.Count, theirs.Count);
+        while (result.Count > max) result.RemoveAt(result.Count - 1);
+        return result;
+    }
+
+    private static JsonObject? ReadJson(string path)
+    {
+        try
+        {
+            return File.Exists(path) ? JsonNode.Parse(File.ReadAllText(path)) as JsonObject : null;
+        }
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private static void WriteJson(string path, JsonObject value) => Write(path, value, SettingsJsonContext.Default.JsonObject);
 
     /// <summary>The session in <paramref name="directory"/> (default: <see cref="Directory"/>).</summary>
     public static Session LoadSession(string? directory = null) =>
@@ -189,11 +273,13 @@ public static class SettingsStore
 
     private static void Write<T>(string path, T value, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> info)
     {
+        string? tmp = null;
         try
         {
             System.IO.Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            string tmp = path + ".tmp";
-            using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
+            // A name of its own: two windows writing at once shared "settings.json.tmp", and one save was dropped.
+            tmp = path + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
+            using (var fs = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
                 JsonSerializer.Serialize(fs, value, info);
                 fs.Flush(flushToDisk: true); // a power cut must not leave an empty session in place of the old one
@@ -203,6 +289,7 @@ public static class SettingsStore
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // Settings are best effort.
+            if (tmp is not null) try { File.Delete(tmp); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
     }
 }

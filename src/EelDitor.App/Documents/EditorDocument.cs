@@ -96,6 +96,12 @@ public sealed partial class EditorDocument : ObservableObject
     [ObservableProperty]
     private DiskState _diskState;
 
+    /// <summary>
+    /// The state before the file was deleted: it comes back with the same content (a branch switched away and back,
+    /// a program saving by deleting and creating) to this state, not to "changed on disk". Unknown: changed.
+    /// </summary>
+    public DiskState StateBeforeDeletion { get; set; } = DiskState.ChangedOnDisk;
+
     [ObservableProperty]
     private string _syntaxName = "";
 

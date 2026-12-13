@@ -72,6 +72,35 @@ public class UserScenarioTests
     }
 
     [AvaloniaFact]
+    public async Task AFileDeletedAndWrittenBackTheSame_IsAsBeforeTheDeletion()
+    {
+        // A branch switched away and back, or a program saving by deleting and creating: the file came back with
+        // the same content and kept the "changed on disk" bar (docs/CODE_REVIEW.md, 7).
+        var (w, doc, path) = Open("text\n");
+        File.Delete(path);
+        await w.CheckDiskStateAsync(doc);
+        Assert.Equal(DiskState.Deleted, doc.DiskState);
+        File.WriteAllText(path, "text\n");
+        File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(1));
+        await w.CheckDiskStateAsync(doc);
+        Assert.Equal(DiskState.Normal, doc.DiskState);
+
+        // Changed on disk before the deletion, and back with that changed content: still changed.
+        doc.Document.Insert(0, "mine ");
+        File.WriteAllText(path, "theirs\n");
+        File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(2));
+        await w.CheckDiskStateAsync(doc);
+        Assert.Equal(DiskState.ChangedOnDisk, doc.DiskState);
+        File.Delete(path);
+        await w.CheckDiskStateAsync(doc);
+        File.WriteAllText(path, "theirs\n");
+        File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(3));
+        await w.CheckDiskStateAsync(doc);
+        Assert.Equal(DiskState.ChangedOnDisk, doc.DiskState);
+        w.Close();
+    }
+
+    [AvaloniaFact]
     public async Task AFileDeletedElsewhere_IsWrittenAgainBySave()
     {
         var (w, doc, path) = Open("text\n");
