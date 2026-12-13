@@ -12,6 +12,7 @@ Checked with the isv-translator dictionary (`analyze` on every word). Words not 
 | repozitorij | (?!) | loanword |
 | prostranny znak | | the space character (pl. *prostranne znaky*, user's decision); *prostranna klaviša* [11611] is the spacebar; *prazdne znaky* for whitespace |
 | poslanje | | a commit, tag or status message: [2133] en *message*, pl *wiadomość* (user's decision; *opis* stays for the subject column and a stash's description) |
+| panel orudij | | toolbar (user's decision, not *panel instrumentov*): *orudje* [2278] tool |
 | zakladka | (&) | bookmark: pl *zakładka*, cs *záložka*, ru/uk *закладка* |
 | katalog | | folder/directory: [33415] en *catalogue*, pl *katalog* (user's decision; *papka* is not used) |
 | podkatalog | (&) | pod- + katalog |
