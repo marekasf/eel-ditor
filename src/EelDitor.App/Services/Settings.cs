@@ -68,6 +68,9 @@ public sealed class AppSettings
     public bool SortGroupsByName { get; set; } = true;
     /// <summary>The open-files panel: "Folders" (grouped), "Name" or "Modified" (flat lists).</summary>
     public string FileListMode { get; set; } = "Folders";
+    /// <summary>The most entries each list keeps (also when the lists of two windows are merged on save).</summary>
+    public const int MaxRecentFiles = 20, MaxRecentCharacters = 48, MaxHistory = 30;
+
     public List<string> RecentFiles { get; set; } = [];
     /// <summary>Characters inserted from the special-character window, newest first.</summary>
     public List<string> RecentCharacters { get; set; } = [];
@@ -204,7 +207,7 @@ public static class SettingsStore
                 var before = baseline[name];
                 if (JsonNode.DeepEquals(value, before)) continue; // not changed here: the file's value stays
                 onDisk[name] = value is JsonArray mine && before is JsonArray old && onDisk[name] is JsonArray theirs
-                    ? MergeLists(mine, old, theirs)
+                    ? MergeLists(mine, old, theirs, ListLimit(name))
                     : value?.DeepClone();
             }
             WriteJson(SettingsPath, onDisk);
@@ -216,24 +219,36 @@ public static class SettingsStore
         }
     }
 
+    /// <summary>The most entries the list setting <paramref name="name"/> keeps; null: no limit (the hints seen).</summary>
+    private static int? ListLimit(string name) => name switch
+    {
+        nameof(AppSettings.RecentFiles) => AppSettings.MaxRecentFiles,
+        nameof(AppSettings.RecentCharacters) => AppSettings.MaxRecentCharacters,
+        nameof(AppSettings.FindHistory) or nameof(AppSettings.ReplaceHistory) => AppSettings.MaxHistory,
+        _ => null,
+    };
+
     /// <summary>
     /// A list changed here (<paramref name="mine"/>, from <paramref name="old"/>) merged with the file's
-    /// (<paramref name="theirs"/>): this window's list first, then what another window added; what this window
-    /// removed stays out. No longer than the longer of the two.
+    /// (<paramref name="theirs"/>): what this window added, then what another window added, then the rest of this
+    /// window's list; what this window removed stays out. Cut to <paramref name="limit"/> from the end, where the
+    /// oldest entries of the newest-first lists are. <b>Why:</b> cut to the longer of the two lists, with the other
+    /// window's additions last, each window adding one entry lost the other's (a recent file; a hint seen, shown again).
     /// </summary>
-    internal static JsonArray MergeLists(JsonArray mine, JsonArray old, JsonArray theirs)
+    internal static JsonArray MergeLists(JsonArray mine, JsonArray old, JsonArray theirs, int? limit)
     {
         var result = new JsonArray();
-        foreach (var item in mine) result.Add(item?.DeepClone());
-        foreach (var item in theirs)
-        {
-            if (result.Any(r => JsonNode.DeepEquals(r, item))) continue;
-            if (old.Any(o => JsonNode.DeepEquals(o, item))) continue; // removed here, or pushed out of the list
-            result.Add(item?.DeepClone());
-        }
-        int max = Math.Max(mine.Count, theirs.Count);
-        while (result.Count > max) result.RemoveAt(result.Count - 1);
+        foreach (var item in mine.Where(i => !Has(old, i))) Add(item);
+        foreach (var item in theirs.Where(i => !Has(old, i))) Add(item); // an entry of "old" missing here was removed here
+        foreach (var item in mine) Add(item);
+        while (limit is { } max && result.Count > max) result.RemoveAt(result.Count - 1);
         return result;
+
+        static bool Has(JsonArray list, JsonNode? item) => list.Any(i => JsonNode.DeepEquals(i, item));
+        void Add(JsonNode? item)
+        {
+            if (!Has(result, item)) result.Add(item?.DeepClone());
+        }
     }
 
     private static JsonObject? ReadJson(string path)

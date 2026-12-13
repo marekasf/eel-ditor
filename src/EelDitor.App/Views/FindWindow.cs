@@ -184,7 +184,7 @@ public sealed class FindWindow : Window
         if (string.IsNullOrEmpty(value)) return;
         list.Remove(value);
         list.Insert(0, value);
-        if (list.Count > 30) list.RemoveRange(30, list.Count - 30);
+        if (list.Count > AppSettings.MaxHistory) list.RemoveRange(AppSettings.MaxHistory, list.Count - AppSettings.MaxHistory);
     }
 
     private void UpdateFolderControls()

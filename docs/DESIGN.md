@@ -133,7 +133,10 @@ test builds away from the running app's folder.
     work is safe either way: backups do not depend on the session.
   - **Settings are merged, not overwritten** (`SettingsStore.Save`): a window writes only the settings it changed
     since it loaded (or last saved) them, into settings.json as it is now, under a named mutex; a changed list
-    (recent files, find history) keeps what another window added, and what this one removed stays out. A window
+    (recent files, find history) keeps what another window added, and what this one removed stays out. The merged
+    list holds what this window added, then what the other added, then the rest, cut to the list's own limit
+    (`AppSettings.Max…`; the hints seen have none): cut to the longer of the two lists, with the other window's
+    additions last, each window adding one entry lost the other's. A window
     does not take over other windows' changes while it runs (its theme stays until restart). **Why:** every
     process (a solution window, `--new-window`) wrote its whole copy loaded at its start: a theme or the recent
     files changed in one window were undone when another saved.

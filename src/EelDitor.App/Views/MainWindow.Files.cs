@@ -188,7 +188,7 @@ public partial class MainWindow
     {
         _settings.RecentFiles.RemoveAll(p => FolderFiles.PathComparer.Equals(p, path));
         _settings.RecentFiles.Insert(0, path);
-        if (_settings.RecentFiles.Count > 20) _settings.RecentFiles.RemoveRange(20, _settings.RecentFiles.Count - 20);
+        if (_settings.RecentFiles.Count > AppSettings.MaxRecentFiles) _settings.RecentFiles.RemoveRange(AppSettings.MaxRecentFiles, _settings.RecentFiles.Count - AppSettings.MaxRecentFiles);
         RebuildRecentMenu();
     }
 

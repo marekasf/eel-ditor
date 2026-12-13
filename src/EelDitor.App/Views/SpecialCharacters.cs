@@ -293,7 +293,7 @@ public sealed class SpecialCharacters : Window
         _insert(c);
         _recent.Remove(c);
         _recent.Insert(0, c);
-        if (_recent.Count > 48) _recent.RemoveRange(48, _recent.Count - 48);
+        if (_recent.Count > AppSettings.MaxRecentCharacters) _recent.RemoveRange(AppSettings.MaxRecentCharacters, _recent.Count - AppSettings.MaxRecentCharacters);
         Describe(c);
     }
 }
