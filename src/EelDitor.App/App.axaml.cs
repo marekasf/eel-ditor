@@ -39,15 +39,18 @@ public partial class App : Application
                 (desktop.MainWindow as MainWindow)?.BackUpBeforeCrash();
             };
             desktop.ShutdownMode = Avalonia.Controls.ShutdownMode.OnMainWindowClose;
-            StartupTrace.Mark("main window: create");
-            var window = new MainWindow(settings, Program.StartupArgs);
-            StartupTrace.Mark("main window: created");
-            desktop.MainWindow = window;
             var stop = new CancellationTokenSource();
             desktop.Exit += (_, _) => stop.Cancel();
+            // Listening starts before the window is made (restoring backups can take seconds): files handed over
+            // meanwhile are posted to the UI thread, which runs them once the window exists.
+            MainWindow? window = null;
             // A solution window takes no files from other starts: they go to the ordinary window.
             if (!SingleInstance.IsSolutionStart(Program.StartupArgs))
-                SingleInstance.Listen(files => Avalonia.Threading.Dispatcher.UIThread.Post(() => _ = window.OpenFromOtherInstanceAsync(files)), stop.Token);
+                SingleInstance.Listen(files => Avalonia.Threading.Dispatcher.UIThread.Post(() => _ = window?.OpenFromOtherInstanceAsync(files)), stop.Token);
+            StartupTrace.Mark("main window: create");
+            window = new MainWindow(settings, Program.StartupArgs);
+            StartupTrace.Mark("main window: created");
+            desktop.MainWindow = window;
         }
         base.OnFrameworkInitializationCompleted();
     }

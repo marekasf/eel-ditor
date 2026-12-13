@@ -570,17 +570,27 @@ public partial class MainWindow
             Loc.T("Find.ReplaceInFiles"), Loc.T("Button.Cancel"));
         if (confirm != 0) return;
 
+        var (replaced, failed) = await ReplaceInEachFileAsync(perFile.Keys.Order().ToList(), options, replacement);
+        FindDialog.ShowMessage(Loc.T("Find.ReplacedInFiles", replaced, perFile.Count, failed));
+    }
+
+    /// <summary>
+    /// Replaces in each file: open ones in their buffer (undoable), the others on disk. A file that fails, a regex
+    /// timeout included, is counted and the rest go on: a timeout used to leave the loop, and the message then said
+    /// neither which files had already been changed on disk nor which were left.
+    /// </summary>
+    internal async Task<(int Replaced, int Failed)> ReplaceInEachFileAsync(IReadOnlyList<string> paths, SearchOptions options, string replacement)
+    {
         int replaced = 0, failed = 0;
-        foreach (var path in perFile.Keys.Order())
+        foreach (var path in paths)
         {
-            if (_files.FindByPath(path) is { } open)
-            {
-                // Open files are changed in the buffer (undoable), not on disk.
-                replaced += ReplaceAllIn(open, options, replacement);
-                continue;
-            }
             try
             {
+                if (_files.FindByPath(path) is { } open)
+                {
+                    replaced += ReplaceAllIn(open, options, replacement);
+                    continue;
+                }
                 var bytes = await File.ReadAllBytesAsync(path);
                 var loaded = TextFile.Decode(bytes);
                 if (loaded.IsLossy || loaded.LooksBinary) { failed++; continue; }
@@ -589,9 +599,9 @@ public partial class MainWindow
                 await TextFile.SaveAsync(path, text, loaded.Encoding);
                 replaced += count;
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or UnencodableCharactersException) { failed++; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or UnencodableCharactersException or RegexMatchTimeoutException) { failed++; }
         }
-        FindDialog.ShowMessage(Loc.T("Find.ReplacedInFiles", replaced, perFile.Count, failed));
+        return (replaced, failed);
     }
 
     private sealed record DiffSearchTarget(WeakReference<TextEditor> Editor, string Title)

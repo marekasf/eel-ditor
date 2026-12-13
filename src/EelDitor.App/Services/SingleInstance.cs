@@ -59,7 +59,9 @@ internal static class SingleInstance
         {
             // Only to a window of this user (another user could have taken the name first and been given the paths).
             using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.CurrentUserOnly);
-            client.Connect(3000);
+            // The first instance holds the mutex, so it is starting or running: wait for it longer than its start
+            // takes (3 s were too short on a slow disk, and the file then came up in a window of its own).
+            client.Connect(ConnectTimeoutMs);
             // We were started by the user, so we may bring a window to the front; let the running instance do it.
             if (OperatingSystem.IsWindows() && GetNamedPipeServerProcessId(client.SafePipeHandle.DangerousGetHandle(), out uint pid))
                 AllowSetForegroundWindow(pid);
@@ -79,44 +81,72 @@ internal static class SingleInstance
         }
     }
 
+    internal static int ConnectTimeoutMs = 15_000;
+
+    /// <summary>How long a connected start may take to send its files; one that sends nothing is dropped then.</summary>
+    internal static TimeSpan ReadTimeout = TimeSpan.FromSeconds(10);
+
+    /// <summary>The most a start may send (paths, one per line).</summary>
+    private const int MaxMessageBytes = 1 << 20;
+
     /// <summary>Accepts files from later starts and passes them to <paramref name="open"/> (called on a background thread).</summary>
     public static void Listen(Action<string[]> open, CancellationToken ct) => Listen(open, ct, PipeName);
 
+    /// <summary>
+    /// Each start is served on its own, with a time limit: one read without a limit on a single pipe instance let a
+    /// start that connected and sent nothing (hung, a debugger) stop every later hand-over for good.
+    /// </summary>
     internal static void Listen(Action<string[]> open, CancellationToken ct, string pipeName)
     {
         var thread = new Thread(() =>
         {
             while (!ct.IsCancellationRequested)
             {
+                // Only this user may connect.
+                var server = new NamedPipeServerStream(pipeName, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances,
+                    PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
                 try
                 {
-                    // Only this user may connect.
-                    using var server = new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
                     server.WaitForConnectionAsync(ct).GetAwaiter().GetResult();
-                    var buffer = new MemoryStream();
-                    var chunk = new byte[4096];
-                    while (true)
-                    {
-                        int n = server.Read(chunk, 0, chunk.Length);
-                        if (n <= 0) break;
-                        buffer.Write(chunk, 0, n);
-                        if (buffer.Length >= 2 && buffer.GetBuffer()[buffer.Length - 1] == '\n' && buffer.GetBuffer()[buffer.Length - 2] == '\n') break;
-                    }
-                    var files = Encoding.UTF8.GetString(buffer.ToArray()).Split('\n', StringSplitOptions.RemoveEmptyEntries);
-                    open(files);
-                    server.WriteByte(1);
-                    server.Flush();
                 }
-                catch (OperationCanceledException) { return; }
+                catch (OperationCanceledException) { server.Dispose(); return; }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
                     // Another instance already listens (started at the same moment) or a client went away: retry.
+                    server.Dispose();
                     Thread.Sleep(200);
+                    continue;
                 }
+                _ = ServeAsync(server, open, ct);
             }
         })
         { IsBackground = true, Name = "SingleInstance" };
         thread.Start();
+    }
+
+    private static async Task ServeAsync(NamedPipeServerStream server, Action<string[]> open, CancellationToken ct)
+    {
+        await using var _ = server;
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(ReadTimeout);
+        try
+        {
+            var buffer = new MemoryStream();
+            var chunk = new byte[4096];
+            while (buffer.Length < MaxMessageBytes)
+            {
+                int n = await server.ReadAsync(chunk, limit.Token).ConfigureAwait(false);
+                if (n <= 0) break;
+                buffer.Write(chunk, 0, n);
+                if (buffer.Length >= 2 && buffer.GetBuffer()[buffer.Length - 1] == '\n' && buffer.GetBuffer()[buffer.Length - 2] == '\n') break;
+            }
+            if (buffer.Length >= MaxMessageBytes) return;
+            var files = Encoding.UTF8.GetString(buffer.ToArray()).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            open(files);
+            await server.WriteAsync(new byte[] { 1 }, limit.Token).ConfigureAwait(false);
+            await server.FlushAsync(limit.Token).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or IOException or UnauthorizedAccessException) { }
     }
 
     [DllImport("kernel32.dll", SetLastError = true)]

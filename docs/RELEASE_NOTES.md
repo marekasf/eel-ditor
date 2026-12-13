@@ -7,6 +7,9 @@
 - **FIXED:** With a block (Alt) selection as the find bar's scope, Find and Replace All also covered the text left and right of the block; they stay inside the block now.
 - **FIXED:** A backup of unsaved work that could not be read for a moment at start (held by a backup program, or being written by its window) was set aside for good and never restored; it is kept and tried again at the next start. Backups of a newer version are kept too.
 - **FIXED:** On Linux, Save As with only the case of the name changed ("notes.txt" → "Notes.txt", another file there) was not taken for a new name, and the recent files kept only one of the two.
+- **FIXED:** A start of Eel-ditor that hung before handing over its files (or one slower than 3 s) made every later file opened from Explorer come up in a window of its own.
+- **FIXED:** Replace in files stopped at the first file where the regular expression timed out, and said only "Timeout": the files changed before it were not reported. That file is counted as failed now and the rest are replaced.
+- **FIXED:** Closing the window while a backup was being written in the background could report a document as not backed up and ask about it; unfinished temporary backup files left by a crash are cleaned up.
 
 - **FIXED:** With automatic reloading turned off, a file changed by another program no longer said that the editor had unsaved changes when it had none.
 - **CHANGED:** The "changed on disk" bar: "Keep mine" is now "Reject the changes on disk" and asks first, saying that the next save overwrites the other program's changes. "Compare" is no longer offered while that comparison is already open.

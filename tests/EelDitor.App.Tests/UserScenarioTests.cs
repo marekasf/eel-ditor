@@ -6,6 +6,7 @@ using Avalonia.VisualTree;
 using EelDitor.App.Documents;
 using EelDitor.App.Services;
 using EelDitor.App.Views;
+using EelDitor.Core.Search;
 
 namespace EelDitor.App.Tests;
 
@@ -333,6 +334,28 @@ public class UserScenarioTests
         doc.Document.Insert(0, "zażółć\n");
         Assert.True(Save(w, doc));
         Assert.Equal(Encoding.UTF8.GetBytes("zażółć\n"), File.ReadAllBytes(path));
+        w.Close();
+    }
+
+    [AvaloniaFact]
+    public void ReplaceInFiles_ARegexTimeoutInOneFile_FailsThatFileOnly()
+    {
+        // The timeout left the loop: the files after it were not changed, and the message said only "Timeout",
+        // not which files had already been changed on disk.
+        var (w, _, _) = Open("unrelated\n");
+        string dir = TestDirs.New();
+        Directory.CreateDirectory(dir);
+        string a = Path.Combine(dir, "a.txt"), b = Path.Combine(dir, "b.txt"), c = Path.Combine(dir, "c.txt");
+        File.WriteAllText(a, "x\n");
+        File.WriteAllText(b, "x" + new string('a', 40) + "b\n"); // "(a+)+$" backtracks for ever there
+        File.WriteAllText(c, "x\n");
+
+        var replacing = w.ReplaceInEachFileAsync([a, b, c], new SearchOptions("x|(a+)+$", Mode: SearchMode.Regex), "Y");
+        Until(() => replacing.IsCompleted, 60);
+        Assert.Equal((2, 1), replacing.Result);
+        Assert.Equal("Y\n", File.ReadAllText(a));
+        Assert.Equal("Y\n", File.ReadAllText(c));
+        Assert.StartsWith("xaaa", File.ReadAllText(b));
         w.Close();
     }
 

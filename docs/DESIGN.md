@@ -126,6 +126,10 @@ test builds away from the running app's folder.
     it was never restored after that window crashed. On Linux and macOS the folder is the owner's only (700).
   - **Several windows:** each window holds a lock file in the backup folder while it runs and takes over only the
     backups of windows whose lock is free (closed or crashed), so `--new-window` never takes a running window's work.
+  - **Writes of one backup** run one at a time, newest last (an older text never replaces a newer one), each with
+    a temporary file of its own; temporaries older than an hour (a crash) are deleted at start. **Why:** the
+    close-time write and a background one shared `<id>.eelbak.tmp`, and the second failed: the document was
+    reported as unprotected.
   - **Crashes:** an error nothing caught makes a last synchronous backup of every document before the process goes
     down; a killed process or a power cut loses at most the last 10–30 s. `RegisterApplicationRestart` lets Windows
     start Eel-ditor again after a restart for updates (not after a crash: a failing start would loop).
@@ -721,6 +725,10 @@ diff-friendly mode.
   search and replace in files): a junction to a folder above made the walk endless, one elsewhere took outside files in.
 - **The single-instance pipe is the user's own** (`PipeOptions.CurrentUserOnly` on both ends): its name is
   predictable, and another user of the computer could take it first and be given the paths of opened files.
+  Each start that connects is served on its own pipe instance, with 10 s to send its files; the window listens
+  before it is made, and a later start waits up to 15 s for it. **Why:** one read without a limit on the only
+  instance let a start that connected and sent nothing stop every later hand-over, and a first window slower than
+  3 s to start (restoring backups) made files from Explorer come up in windows of their own.
 - **A link to another computer is opened after a question**: its address is hidden in the formatted text, and
   Windows connects (and offers the user's sign-in) already to look whether the file is there.
 - **Line pieces are handled at once, by index.** `LineRender` answers by column through indexes built once

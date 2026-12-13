@@ -92,16 +92,48 @@ public static class BackupFile
         }
 
         string path = PathOf(directory, header.Id);
-        string temp = path + ".tmp";
-        using (var fs = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
+        // A name of its own for each write (two writers never share one); left by a crash, it is removed at a later start.
+        string temp = path + "." + NewId()[..8] + TempExtension;
+        try
         {
-            fs.Write(Magic);
-            fs.WriteByte(Version);
-            fs.WriteByte(protection);
-            fs.Write(body);
-            fs.Flush(flushToDisk: true);
+            using (var fs = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                fs.Write(Magic);
+                fs.WriteByte(Version);
+                fs.WriteByte(protection);
+                fs.Write(body);
+                fs.Flush(flushToDisk: true);
+            }
+            File.Move(temp, path, overwrite: true);
         }
-        File.Move(temp, path, overwrite: true);
+        catch
+        {
+            try { File.Delete(temp); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            throw;
+        }
+    }
+
+    private const string TempExtension = ".tmp";
+
+    /// <summary>
+    /// Deletes the temporary files of writes that never finished (a crash, a power cut). Only old ones: a running
+    /// window may be writing one now.
+    /// </summary>
+    public static void DeleteStaleTemporaries(string directory, TimeSpan olderThan)
+    {
+        if (!Directory.Exists(directory)) return;
+        try
+        {
+            foreach (string temp in Directory.EnumerateFiles(directory, "*" + Extension + "*" + TempExtension)) // older versions: "<id>.eelbak.tmp"
+            {
+                try
+                {
+                    if (DateTime.UtcNow - File.GetLastWriteTimeUtc(temp) > olderThan) File.Delete(temp);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
     /// <summary>

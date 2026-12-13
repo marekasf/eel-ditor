@@ -64,6 +64,42 @@ public class BackupFileTests
     }
 
     [Fact]
+    public void TwoWritesOfOneBackupAtOnce_BothSucceed()
+    {
+        // Both used "<id>.eelbak.tmp" opened without sharing: the close-time write beside a background one failed,
+        // and the document was reported as unprotected.
+        string dir = NewDir();
+        var header = new BackupHeader { Id = BackupFile.NewId() };
+        BackupFile.Write(dir, header, "first");
+        var errors = new System.Collections.Concurrent.ConcurrentBag<Exception>();
+        Parallel.For(0, 40, new ParallelOptions { MaxDegreeOfParallelism = 8 }, i =>
+        {
+            try { BackupFile.Write(dir, header, "text " + i); }
+            catch (Exception ex) { errors.Add(ex); }
+        });
+        // Replacing the file can still be refused while another write moves its own over it (Windows); the
+        // temporary file never is.
+        Assert.DoesNotContain(errors, e => e.Message.Contains(".tmp", StringComparison.Ordinal));
+        Assert.StartsWith("text ", BackupFile.Read(BackupFile.PathOf(dir, header.Id)).Text);
+        Assert.Empty(Directory.GetFiles(dir, "*.tmp"));
+    }
+
+    [Fact]
+    public void TemporaryFilesLeftByACrash_AreDeletedWhenOld()
+    {
+        string dir = NewDir();
+        Directory.CreateDirectory(dir);
+        string old = Path.Combine(dir, BackupFile.NewId() + BackupFile.Extension + ".tmp");
+        string oldNew = Path.Combine(dir, BackupFile.NewId() + BackupFile.Extension + ".1234abcd.tmp");
+        string recent = Path.Combine(dir, BackupFile.NewId() + BackupFile.Extension + ".5678abcd.tmp"); // being written
+        foreach (var f in new[] { old, oldNew, recent }) File.WriteAllText(f, "x");
+        File.SetLastWriteTimeUtc(old, DateTime.UtcNow.AddDays(-1));
+        File.SetLastWriteTimeUtc(oldNew, DateTime.UtcNow.AddDays(-1));
+        BackupFile.DeleteStaleTemporaries(dir, TimeSpan.FromHours(1));
+        Assert.Equal([recent], Directory.GetFiles(dir));
+    }
+
+    [Fact]
     public void BadId_CannotLeaveTheFolder()
     {
         Assert.Throws<InvalidDataException>(() => BackupFile.PathOf(NewDir(), @"..\..\evil"));

@@ -32,6 +32,25 @@ internal sealed class DocumentBackups : IDisposable
         /// <summary>What the last backup holds; null when it must be written again.</summary>
         public WrittenState? Written;
         public volatile bool WriteFailed;
+
+        /// <summary>
+        /// Writes of one document's backup, one at a time and newest last: the close-time write (on the UI thread,
+        /// after waiting 10 s for the queue) could run beside a background one, and the two collided on one
+        /// temporary file, so the document was reported as unprotected.
+        /// </summary>
+        public readonly object WriteGate = new();
+        public long Taken, Stored;
+    }
+
+    /// <summary>Runs <paramref name="write"/> unless a newer text of the document was stored meanwhile.</summary>
+    private static void WriteInOrder(State state, long taken, Action write)
+    {
+        lock (state.WriteGate)
+        {
+            if (taken <= state.Stored) return; // an older text must not replace a newer one
+            write();
+            state.Stored = taken;
+        }
     }
 
     private sealed record WrittenState(ITextSourceVersion? Version, string Header);
@@ -42,6 +61,7 @@ internal sealed class DocumentBackups : IDisposable
         try
         {
             _lock = BackupInstanceLock.Acquire(directory);
+            BackupFile.DeleteStaleTemporaries(directory, TimeSpan.FromHours(1));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -148,9 +168,10 @@ internal sealed class DocumentBackups : IDisposable
         var snapshot = bytes is null ? doc.Document.CreateSnapshot() : null;
         state.Written = written;
         state.WriteFailed = false;
+        long taken = ++state.Taken;
         Enqueue(() =>
         {
-            try { BackupFile.Write(_directory, header, snapshot?.Text ?? Convert.ToBase64String(bytes!)); }
+            try { WriteInOrder(state, taken, () => BackupFile.Write(_directory, header, snapshot?.Text ?? Convert.ToBase64String(bytes!))); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
             {
                 state.WriteFailed = true;
@@ -185,7 +206,8 @@ internal sealed class DocumentBackups : IDisposable
             if (!state.WriteFailed && state.Written == written && File.Exists(BackupFile.PathOf(_directory, doc.BackupId))) continue;
             try
             {
-                BackupFile.Write(_directory, header, doc.Bytes is { } buffer ? Convert.ToBase64String(buffer.Span) : doc.Document.Text);
+                string text = doc.Bytes is { } buffer ? Convert.ToBase64String(buffer.Span) : doc.Document.Text;
+                WriteInOrder(state, ++state.Taken, () => BackupFile.Write(_directory, header, text));
                 state.Written = written;
                 state.WriteFailed = false;
             }
