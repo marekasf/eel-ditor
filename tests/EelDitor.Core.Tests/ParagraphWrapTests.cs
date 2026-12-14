@@ -161,6 +161,43 @@ public class ParagraphWrapTests
     }
 
     [Fact]
+    public void FootnoteAndLinkDefinitions_AreNotJoined()
+    {
+        // Joined, "[^2]" was no footnote any more and "[a]: https://a [b]: https://b" no definition at all.
+        string text = "Tekst[^1] i [link][a].\n\n[^1]: Pierwszy przypis.\n[^2]: Drugi przypis,\nktóry ciągnie się dalej.\n\n"
+            + "[a]: https://a.example\n[b]: <https://b.example> \"Tytuł\"\nZwykły tekst po definicjach.\n";
+        var (joined, count) = ParagraphWrap.JoinParagraphs(text, true);
+        Assert.Equal(text.Replace("przypis,\nktóry", "przypis, który"), joined);
+        Assert.Equal(1, count);
+
+        string[] lines = text.Split('\n');
+        Assert.Equal((2, 2), ParagraphWrap.FindParagraph(lines, 2, true));
+        Assert.Equal((3, 4), ParagraphWrap.FindParagraph(lines, 3, true));
+        Assert.Null(ParagraphWrap.FindParagraph(lines, 6, true));
+        Assert.Equal((8, 8), ParagraphWrap.FindParagraph(lines, 8, true));
+        // A wrapped line never starts with a definition.
+        Assert.Equal(["Zobacz [a]:", "x"], ParagraphWrap.WrapWords("Zobacz [a]: x", "", "", 8, true));
+    }
+
+    [Fact]
+    public void TablesWithoutOuterPipes_AreNotProse()
+    {
+        string row = "długi wiersz tabeli " + new string('x', 130) + ". Drugie zdanie | " + new string('y', 20);
+        string text = "Akapit\nw dwóch liniach.\na | b\n--|--\n1 | 2\n" + row + "\n\nPo tabeli.\n";
+        var (joined, count) = ParagraphWrap.JoinParagraphs(text, true);
+        Assert.Equal(text.Replace("Akapit\nw", "Akapit w"), joined);
+        Assert.Equal(1, count);
+        Assert.Equal(text, ParagraphWrap.SplitLongLines(text, WrapMode.Width80, true, "\n", 80));
+        Assert.Equal(text, ParagraphWrap.SplitLongLines(text, WrapMode.Sentences, true, "\n", 120));
+
+        string[] lines = text.Split('\n');
+        Assert.Equal((0, 1), ParagraphWrap.FindParagraph(lines, 0, true));
+        for (int i = 2; i <= 5; i++) Assert.Null(ParagraphWrap.FindParagraph(lines, i, true));
+        // A line with a pipe and no separator under it is prose as before.
+        Assert.Equal((0, 1), ParagraphWrap.FindParagraph(["tak | nie", "dalej"], 0, true));
+    }
+
+    [Fact]
     public void Reflow_ListItemWithBackticksInCode_WrapsAtTheWidth()
     {
         string[] lines =

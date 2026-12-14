@@ -14,10 +14,26 @@ public class ImageInsertTests
     [InlineData(@"C:\docs", @"C:\docs\moje zdjęcia\kot (1).jpg", "![kot (1)](<moje zdjęcia/kot (1).jpg>)")]
     [InlineData(@"C:\docs", @"D:\obrazy\a.png", "![a](D:/obrazy/a.png)")]
     [InlineData(null, @"C:\obrazy\a.png", "![a](C:/obrazy/a.png)")]
+    // "#" started a fragment ("C# notes.png" named "C") and "%25" was decoded ("100%25.png" named "100%.png").
+    [InlineData(@"C:\docs", @"C:\docs\C# notes.png", "![C# notes](<C%23 notes.png>)")]
+    [InlineData(@"C:\docs", @"C:\docs\100%25.png", "![100%25](100%2525.png)")]
+    [InlineData(@"C:\docs", @"C:\docs\a%b#c.png", "![a%b#c](a%25b%23c.png)")]
     public void ImageMarkdown_UsesARelativePathWithForwardSlashes(string? dir, string image, string expected)
     {
         if (!OperatingSystem.IsWindows()) return;
         Assert.Equal(expected, MarkdownCommands.ImageMarkdown(dir, image));
+    }
+
+    [Theory]
+    [InlineData(@"C:\docs\C# notes.png")]
+    [InlineData(@"C:\docs\100%25.png")]
+    [InlineData(@"C:\docs\obrazy\a%b#c (1).png")]
+    public void ImageMarkdown_ThePreviewFindsTheFile(string image)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        string markdown = MarkdownCommands.ImageMarkdown(@"C:\docs", image);
+        string target = markdown[(markdown.IndexOf("](", StringComparison.Ordinal) + 2)..^1].Trim('<', '>');
+        Assert.Equal(image, ImageCache.Resolve(@"C:\docs", target));
     }
 
     [Theory]

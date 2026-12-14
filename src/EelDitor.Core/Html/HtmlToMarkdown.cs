@@ -481,7 +481,8 @@ public static partial class HtmlToMarkdown
 
     /// <summary>
     /// Characters Markdown would read as markup, in plain text: emphasis, code, links, sub/superscript, a highlight
-    /// "==", and "&lt;" before a tag name ("&lt;br&gt;" written in a Word document is text, not a line break).
+    /// "==", "&lt;" before a tag name ("&lt;br&gt;" written in a Word document is text, not a line break), "&amp;" of
+    /// a character reference ("&amp;copy;" written on a page showed ©) and a "$" that could open math ("$a$").
     /// </summary>
     private static string Escape(string text)
     {
@@ -491,12 +492,20 @@ public static partial class HtmlToMarkdown
             char c = text[i];
             if (c is '*' or '_' or '`' or '\\' or '[' or ']' or '~' or '^'
                 || c == '=' && i + 1 < text.Length && text[i + 1] == '=' && (i == 0 || text[i - 1] != '=')
-                || c == '<' && i + 1 < text.Length && (char.IsAsciiLetter(text[i + 1]) || text[i + 1] == '/'))
+                || c == '<' && i + 1 < text.Length && (char.IsAsciiLetter(text[i + 1]) || text[i + 1] == '/')
+                || c == '&' && CharacterReference().IsMatch(text, i)
+                // Math opens at a "$" before a non-space, not after a letter, a digit or another "$" ("US$5").
+                || c == '$' && i + 1 < text.Length && !char.IsWhiteSpace(text[i + 1])
+                    && (i == 0 || !char.IsLetterOrDigit(text[i - 1]) && text[i - 1] != '$'))
                 sb.Append('\\');
             sb.Append(c);
         }
         return sb.ToString();
     }
+
+    /// <summary>What may be a character reference (<c>&amp;copy;</c>, <c>&amp;#169;</c>, <c>&amp;#xA9;</c>) at the match start.</summary>
+    [GeneratedRegex(@"\G&(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{0,31});")]
+    private static partial Regex CharacterReference();
 
     /// <summary>
     /// A paragraph starting like a heading, a quote, a list item or a rule gets a backslash, so it stays a paragraph.

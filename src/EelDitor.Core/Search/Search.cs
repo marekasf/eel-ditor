@@ -151,20 +151,24 @@ public static class TextSearch
         foreach (var r in list)
         {
             if (forward ? r.End < start : r.Start > start) continue;
-            if (In(r, Math.Clamp(start, r.Start, r.End)) is { } m) return m;
+            if (In(r, Math.Clamp(start, r.Start, r.End), skipAtStart: true) is { } m) return m;
         }
         if (!options.WrapAround) return null;
+        // Wrapped, the match at the caret counts again: it may be the only one.
         foreach (var r in list)
-            if (In(r, forward ? r.Start : r.End) is { } m) return m;
+            if (In(r, forward ? r.Start : r.End, skipAtStart: false) is { } m) return m;
         return null;
 
-        Match? In((int Start, int End) r, int from)
+        Match? In((int Start, int End) r, int from, bool skipAtStart)
         {
             // Right to left, a match found from "from" ends at or before it.
             var m = Inside(regex.Match(text, from));
-            // An empty match at the caret is where the last search stopped: go on past it.
-            if (m is { Length: 0 } && forward && m.Index == start && from < r.End)
-                m = Inside(regex.Match(text, from + 1));
+            // An empty match at the caret is where the last search stopped: go on past it, in the search's
+            // direction ("^" searched backward found the same line start again and again). At the end of the range
+            // there is nothing past it: on to the next range, or wrap ("$" at the end of the text stayed there).
+            if (m is { Length: 0 } && skipAtStart && m.Index == start)
+                m = forward ? from < r.End ? Inside(regex.Match(text, from + 1)) : null
+                    : from > r.Start ? Inside(regex.Match(text, from - 1)) : null;
             return m;
 
             Match? Inside(Match found) => found.Success && found.Index >= r.Start && found.Index + found.Length <= r.End ? found : null;

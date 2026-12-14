@@ -85,6 +85,33 @@ public class SearchTests
     }
 
     [Fact]
+    public void EmptyMatches_AreLeftBehind_InBothDirections()
+    {
+        // "^" searched backward selected the same line start each time; "$" searched forward stayed at the text's end.
+        const string text = "ab\ncd\nef";
+        var start = new SearchOptions("^", Mode: SearchMode.Regex);
+        var end = new SearchOptions("$", Mode: SearchMode.Regex);
+        Assert.Equal([6, 3, 0, 6], Visit(start, text.Length, forward: false));
+        Assert.Equal([2, 5, 8, 2], Visit(end, 0, forward: true));
+        Assert.Equal([5, 2, 8, 5], Visit(end, text.Length, forward: false));
+        // The only match is found again when the search wraps.
+        Assert.Equal(0, TextSearch.FindNext("abc", start, 0, forward: true)!.Index);
+        Assert.Equal(0, TextSearch.FindNext("abc", start, 0, forward: false)!.Index);
+        Assert.Null(TextSearch.FindNext("abc", start with { WrapAround = false }, 0, forward: false));
+
+        List<int> Visit(SearchOptions options, int from, bool forward)
+        {
+            var found = new List<int>();
+            for (int i = 0; i < 4; i++)
+            {
+                from = TextSearch.FindNext(text, options, from, forward)!.Index;
+                found.Add(from);
+            }
+            return found;
+        }
+    }
+
+    [Fact]
     public void SearchInARange_SeesTheTextAroundIt()
     {
         // A cut-out range began and ended at its edges: "foo" of "xfoo" passed for a whole word, "^" and "$" matched there.

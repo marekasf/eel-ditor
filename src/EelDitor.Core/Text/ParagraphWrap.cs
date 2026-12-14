@@ -38,11 +38,25 @@ public static partial class ParagraphWrap
     [GeneratedRegex(@"^(?<indent>[ \t]*)(?<quote>(?:>[ ]?)*)(?<marker>(?:[-*+]|\d{1,9}[.)])[ ]+(?:\[[ xX]\][ ]+)?)?")]
     private static partial Regex Prefix();
 
-    [GeneratedRegex(@"^(#{1,6}(\s|$)|>|[-*+](\s|$)|\d{1,9}[.)](\s|$)|```|~~~|\||=+$|-+$|<|\[\^[^\]]*\]:)")]
+    [GeneratedRegex(@"^(#{1,6}(\s|$)|>|[-*+](\s|$)|\d{1,9}[.)](\s|$)|```|~~~|\||=+$|-+$|<|\[[^\]]+\]:)")]
     private static partial Regex BlockStart();
 
     [GeneratedRegex(@"^\s*(```|~~~)")]
     private static partial Regex Fence();
+
+    /// <summary>A footnote definition <c>[^1]: …</c>: it starts a paragraph of its own (its text may go on below).</summary>
+    [GeneratedRegex(@"^ {0,3}\[\^[^\]\s]+\]:")]
+    private static partial Regex FootnoteDefinition();
+
+    /// <summary>A link reference definition <c>[id]: url "title"</c>: no prose.</summary>
+    [GeneratedRegex(@"^ {0,3}\[(?!\^)[^\]]+\]:[ \t]*(?:<[^>]*>|\S+)(?:[ \t]+(?:""[^""]*""|'[^']*'|\([^)]*\)))?[ \t]*$")]
+    private static partial Regex LinkDefinition();
+
+    /// <summary>The separator row of a table with at least one inner or outer pipe (<c>--|--</c>, <c>| :-- |</c>).</summary>
+    [GeneratedRegex(@"^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$")]
+    private static partial Regex TableSeparator();
+
+    private static bool IsTableSeparator(string line) => line.Contains('|') && TableSeparator().IsMatch(line);
 
     /// <summary>True when a line starting with this word would be read by Markdown as a block (heading, list, quote…).</summary>
     public static bool StartsBlock(string word) => BlockStart().IsMatch(word);
@@ -71,7 +85,48 @@ public static partial class ParagraphWrap
         if ((line.StartsWith("    ", StringComparison.Ordinal) || line.StartsWith('\t')) && !Prefix().Match(line).Groups["marker"].Success) return false;
         if (t.Contains(" | ", StringComparison.Ordinal) && t.Count(c => c == '|') >= 2) return false;
         if (Regex.IsMatch(t, @"^(=+|-+|\*{3,}|_{3,})\s*$")) return false; // setext underline, thematic break
+        if (IsTableSeparator(line) || LinkDefinition().IsMatch(line)) return false;
         return true;
+    }
+
+    /// <summary>
+    /// <see cref="IsProse"/> for line <paramref name="index"/> of a text, which also knows tables without outer pipes
+    /// (<c>a | b</c> above <c>--|--</c>): their rows look like prose one by one.
+    /// </summary>
+    private static bool IsProseAt(IReadOnlyList<string> lines, int index, bool markdown) =>
+        IsProse(lines[index], markdown) && !(markdown && InTable(lines, index));
+
+    /// <summary>
+    /// Whether line <paramref name="index"/> is a row of a table, as the editor shows tables: a header row with a pipe,
+    /// the separator row under it, and the following lines that hold a pipe.
+    /// </summary>
+    private static bool InTable(IReadOnlyList<string> lines, int index)
+    {
+        if (!lines[index].Contains('|')) return false;
+        if (index + 1 < lines.Count && IsTableSeparator(lines[index + 1])) return true;
+        for (int k = index; k > 0 && lines[k].Contains('|'); k--)
+            if (IsTableSeparator(lines[k]) && lines[k - 1].Contains('|')) return true;
+        return false;
+    }
+
+    /// <summary><see cref="IsProseAt"/> for the lines of a whole text, its tables found once.</summary>
+    private static Func<int, bool> ProseLines(IReadOnlyList<string> lines, bool markdown)
+    {
+        var tables = markdown ? TableRows(lines) : null;
+        return i => IsProse(lines[i], markdown) && tables?[i] != true;
+    }
+
+    /// <summary><see cref="InTable"/> for every line of a text at once (a long table is walked once, not per row).</summary>
+    private static bool[] TableRows(IReadOnlyList<string> lines)
+    {
+        var rows = new bool[lines.Count];
+        for (int i = 1; i < lines.Count; i++)
+        {
+            if (!IsTableSeparator(lines[i]) || !lines[i - 1].Contains('|')) continue;
+            rows[i - 1] = rows[i] = true;
+            while (i + 1 < lines.Count && lines[i + 1].Contains('|')) rows[++i] = true;
+        }
+        return rows;
     }
 
     /// <summary>
@@ -264,7 +319,7 @@ public static partial class ParagraphWrap
     /// </summary>
     public static (int Start, int End)? FindParagraph(IReadOnlyList<string> lines, int index, bool markdown)
     {
-        if (index < 0 || index >= lines.Count || !IsProse(lines[index], markdown) || markdown && InFence(lines, index)) return null;
+        if (index < 0 || index >= lines.Count || !IsProseAt(lines, index, markdown) || markdown && InFence(lines, index)) return null;
         if (markdown && index <= FrontMatterEnd(lines)) return null;
         return ParagraphAround(lines, index, markdown);
     }
@@ -279,12 +334,13 @@ public static partial class ParagraphWrap
     {
         var votes = new Dictionary<WrapMode, int>();
         int frontMatter = markdown ? FrontMatterEnd(lines) : -1;
+        var prose = ProseLines(lines, markdown);
         bool fence = false;
         for (int i = frontMatter + 1; i < lines.Count; i++)
         {
             if (markdown && Fence().IsMatch(lines[i])) { fence = !fence; continue; }
-            if (fence || !IsProse(lines[i], markdown)) continue;
-            var (start, end) = ParagraphAround(lines, i, markdown);
+            if (fence || !prose(i)) continue;
+            var (start, end) = ParagraphAround(lines, i, markdown, prose);
             start = Math.Max(start, i);
             i = end;
             var body = Enumerable.Range(start, end - start + 1).Select(k => lines[k].TrimEnd()).ToList();
@@ -308,16 +364,23 @@ public static partial class ParagraphWrap
         return top.Value * 5 >= votes.Values.Sum() * 3 ? (top.Key, false) : (null, true);
     }
 
-    private static (int Start, int End) ParagraphAround(IReadOnlyList<string> lines, int index, bool markdown)
+    /// <summary>
+    /// The paragraph around a prose line. <paramref name="prose"/> tells which lines are prose (by default
+    /// <see cref="IsProseAt"/>; a whole-text conversion passes one that knows the text's tables already).
+    /// </summary>
+    private static (int Start, int End) ParagraphAround(IReadOnlyList<string> lines, int index, bool markdown, Func<int, bool>? prose = null)
     {
-        bool StartsItem(string l) => markdown && Prefix().Match(l).Groups["marker"].Success;
+        prose ??= i => IsProseAt(lines, i, markdown);
+        // A list item or a footnote definition starts a paragraph of its own ("[^1]: a" + "[^2]: b" joined would
+        // leave one footnote).
+        bool StartsItem(string l) => markdown && (Prefix().Match(l).Groups["marker"].Success || FootnoteDefinition().IsMatch(l));
         bool HardBreak(string l) => markdown && (l.EndsWith("  ", StringComparison.Ordinal) || l.EndsWith('\\'));
         int start = index;
-        while (start > 0 && !StartsItem(lines[start]) && IsProse(lines[start - 1], markdown) && !HardBreak(lines[start - 1])
+        while (start > 0 && !StartsItem(lines[start]) && prose(start - 1) && !HardBreak(lines[start - 1])
                && Quote(lines[start - 1], markdown) == Quote(lines[start], markdown))
             start--;
         int end = index;
-        while (end + 1 < lines.Count && IsProse(lines[end + 1], markdown) && !StartsItem(lines[end + 1]) && !HardBreak(lines[end])
+        while (end + 1 < lines.Count && prose(end + 1) && !StartsItem(lines[end + 1]) && !HardBreak(lines[end])
                && Quote(lines[end + 1], markdown) == Quote(lines[end], markdown))
             end++;
         return (start, end);
@@ -419,40 +482,30 @@ public static partial class ParagraphWrap
     /// </summary>
     public static string SplitLongLines(string text, WrapMode mode, bool markdown, string newLine, int minLength)
     {
+        var (lines, breaks) = SplitLines(text);
         var sb = new StringBuilder(text.Length + text.Length / 40);
         bool inFence = false;
-        // Front matter (YAML) is kept as it is: count its lines first.
-        int frontMatterLines = markdown ? FrontMatterEnd(LineDiff_Split(text)) + 1 : 0;
-        int lineIndex = -1;
-        int pos = 0;
-        while (pos < text.Length)
+        // Front matter (YAML) is kept as it is, and so are tables (a long row split would end the table).
+        int frontMatter = markdown ? FrontMatterEnd(lines) : -1;
+        var prose = ProseLines(lines, markdown);
+        for (int i = 0; i < lines.Count; i++)
         {
-            lineIndex++;
-            int end = pos;
-            while (end < text.Length && text[end] != '\n' && text[end] != '\r') end++;
-            int brk = end < text.Length ? (text[end] == '\r' && end + 1 < text.Length && text[end + 1] == '\n' ? 2 : 1) : 0;
-            string line = text[pos..end];
-            string lineBreak = text.Substring(end, brk);
-            pos = end + brk;
-            if (lineIndex < frontMatterLines) { sb.Append(line).Append(lineBreak); continue; }
+            string line = lines[i];
+            if (i <= frontMatter) { sb.Append(line).Append(breaks[i]); continue; }
             if (markdown && Fence().IsMatch(line)) inFence = !inFence;
-            else if (!inFence && line.Length > minLength && IsProse(line, markdown))
+            else if (!inFence && line.Length > minLength && prose(i))
             {
                 sb.Append(string.Join(newLine, Reflow([line], 0, 0, mode, markdown)));
-                sb.Append(lineBreak);
+                sb.Append(breaks[i]);
                 continue;
             }
-            sb.Append(line).Append(lineBreak);
+            sb.Append(line).Append(breaks[i]);
         }
         return sb.ToString();
     }
 
-    /// <summary>
-    /// The opposite of <see cref="SplitLongLines"/>: every prose paragraph broken over several lines becomes one line
-    /// (list items and quotes keep their prefix; hard breaks, headings, tables, code and front matter stay). Only the
-    /// line breaks change, never a word. Returns the text and the number of paragraphs joined.
-    /// </summary>
-    public static (string Text, int Joined) JoinParagraphs(string text, bool markdown)
+    /// <summary>The lines of a text and the line break after each ("" after the last).</summary>
+    private static (List<string> Lines, List<string> Breaks) SplitLines(string text)
     {
         var lines = new List<string>();
         var breaks = new List<string>();
@@ -466,7 +519,19 @@ public static partial class ParagraphWrap
             breaks.Add(text.Substring(end, brk));
             pos = end + brk;
         }
+        return (lines, breaks);
+    }
+
+    /// <summary>
+    /// The opposite of <see cref="SplitLongLines"/>: every prose paragraph broken over several lines becomes one line
+    /// (list items and quotes keep their prefix; hard breaks, headings, tables, code and front matter stay). Only the
+    /// line breaks change, never a word. Returns the text and the number of paragraphs joined.
+    /// </summary>
+    public static (string Text, int Joined) JoinParagraphs(string text, bool markdown)
+    {
+        var (lines, breaks) = SplitLines(text);
         int frontMatter = markdown ? FrontMatterEnd(lines) : -1;
+        var prose = ProseLines(lines, markdown);
         var sb = new StringBuilder(text.Length);
         bool inFence = false;
         int joined = 0;
@@ -474,9 +539,9 @@ public static partial class ParagraphWrap
         {
             if (i <= frontMatter) { sb.Append(lines[i]).Append(breaks[i]); continue; }
             if (markdown && Fence().IsMatch(lines[i])) inFence = !inFence;
-            else if (!inFence && IsProse(lines[i], markdown))
+            else if (!inFence && prose(i))
             {
-                var (_, last) = ParagraphAround(lines, i, markdown);
+                var (_, last) = ParagraphAround(lines, i, markdown, prose);
                 if (last > i)
                 {
                     sb.Append(Reflow(lines, i, last, WrapMode.OneLine, markdown)[0]).Append(breaks[last]);
@@ -490,13 +555,6 @@ public static partial class ParagraphWrap
         return (sb.ToString(), joined);
     }
 
-    /// <summary>The first lines of a text (enough for the front matter) without splitting all of it.</summary>
-    private static string[] LineDiff_Split(string text)
-    {
-        int end = 0, count = 0;
-        while (end < text.Length && count < 500) { if (text[end] == '\n') count++; end++; }
-        return text[..end].Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
-    }
 
     /// <summary>Whether line <paramref name="index"/> lies in the front matter; reads only the first lines.</summary>
     public static bool InFrontMatter(Func<int, string?> line, int index)

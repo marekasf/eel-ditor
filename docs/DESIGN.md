@@ -638,6 +638,9 @@ diff-friendly mode.
   initials, or inside inline code.
 - **A broken line never starts with something Markdown would read as a block** (`#`, `-`, `1.`, `>`, `|`, ```` ``` ````),
   and breaks never split an inline span (stars would show). Headings, tables, code, HTML and YAML front matter are skipped.
+  Tables are found as the display finds them, without outer pipes too (`a | b` above `--|--`): a line on its own
+  cannot tell. A footnote definition starts a paragraph of its own and a link definition is no prose, so neither is
+  joined to the line above (two definitions joined into one line were no longer two).
 - Alt+Q reflows the paragraph(s) at the caret, on request only.
 - **Long lines are not a problem to warn about.** One line per paragraph is a legitimate style, and lines over
   AvaloniaEdit's 3000-character limit render fully (§12). There is no warning bar.
@@ -728,6 +731,10 @@ diff-friendly mode.
   filter whose name holds `=` stops git in the repository: `-c` splits at the first `=`, so `-c filter.a=b.clean=`
   sets `filter.a` and the filter stays (`GIT_CONFIG_COUNT` would take any key, but older git ignores it silently). The user's own (global, system) configuration is trusted. Not covered: hooks and the programs of
   fetch, push and signing commits, which run on what the user asks for (as in every git client).
+- **Paths the editor gives git are literal** (`GIT_LITERAL_PATHSPECS=1` on every git call, `GitService.StartInfo`).
+  **Why:** git reads a path after `--` as a pattern too, and `[`, `]` are allowed in Windows file names: Discard
+  changes on `notes[1].md` also threw away the work in `notes1.md`. The editor never passes a pattern on purpose
+  (the git console only shows the commands it ran); a pattern would have to be written as `:(glob)…`.
 - **Paths in solutions and projects on another computer are left out** (`SolutionReader.Resolve`), for the same
   reason: opening a .sln looks at its projects at once.
 - **Web addresses go to the browser written out by `Uri`** (`WebAddress.ForBrowser`): quotes and spaces escaped, so

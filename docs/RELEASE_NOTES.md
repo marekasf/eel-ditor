@@ -1,5 +1,15 @@
 # Release notes
 
+## Unreleased
+
+- **FIXED:** Git commands took a file's name for a pattern: Discard changes on `notes[1].md` also threw away the changes of `notes1.md`, and staging, unstaging, untracking and the file's history took in both files. Names with `[`, `]`, `*` or `?` now name only their own file.
+- **FIXED:** One line per paragraph and Reflow joined consecutive footnote definitions (`[^1]: …` / `[^2]: …`) and link definitions into one line, which broke them; they stay on their own lines now.
+- **FIXED:** A table without outer pipes (`a | b` / `--|--`) was joined into one line by One line per paragraph, and a long row was split by the conversion to a width or to sentences.
+- **FIXED:** Find previous with an expression that matches an empty text (`^`) stayed at the same place, and Find next with `$` stayed at the end of the text instead of starting over.
+- **FIXED:** Heading commands took the `#` of a `#hashtag` for a heading marker (Normal text deleted it), and gave a heading indented by a space a second marker.
+- **FIXED:** Text pasted from a web page or a Word document that held `&copy;` showed ©, and `$a$` showed as math.
+- **FIXED:** An image dropped into a Markdown file whose name holds `#` or `%` got a path that named another file (on GitHub, in exported HTML and in the editor's preview).
+
 ## 1.0.0
 
 - **FIXED:** A second window started with `--new-window` opened the main window's files again and overwrote its list of open files, so the next start brought back whichever window had written last. It now shows only its own files and leaves the list alone, until it is the only window open.

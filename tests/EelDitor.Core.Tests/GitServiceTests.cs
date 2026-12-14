@@ -309,6 +309,34 @@ public sealed class GitServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task PathsWithBrackets_NameOneFile_NotAPattern()
+    {
+        if (!GitService.IsAvailable) return;
+        var root = await InitRepoAsync();
+        string pattern = Path.Combine(root, "a[1].txt"), other = Path.Combine(root, "a1.txt");
+        File.WriteAllText(pattern, "x\n");
+        File.WriteAllText(other, "y\n");
+        await Git("add", "-A");
+        await Git("commit", "-q", "-m", "second");
+        File.WriteAllText(other, "y2\n");
+        await Git("commit", "-q", "-am", "third: a1.txt only");
+        File.WriteAllText(pattern, "X\n");
+        File.WriteAllText(other, "precious\n");
+
+        Assert.Equal(0, (await GitService.StageAsync(root, ["a[1].txt"])).ExitCode);
+        var staged = await GitService.Run(root, ["diff", "--cached", "--name-only"], CancellationToken.None);
+        Assert.Equal("a[1].txt", System.Text.Encoding.UTF8.GetString(staged.Output).Trim());
+        Assert.Equal(0, (await GitService.UnstageAsync(root, ["a[1].txt"])).ExitCode);
+
+        Assert.Equal(0, (await GitService.DiscardAsync(root, ["a[1].txt"])).ExitCode);
+        Assert.Equal("x\n", File.ReadAllText(pattern).Replace("\r\n", "\n"));
+        Assert.Equal("precious\n", File.ReadAllText(other).Replace("\r\n", "\n")); // was "y": the work was gone
+
+        Assert.Single(await GitService.LogAsync(root, "a[1].txt"));
+        Assert.False(await GitService.IsTrackedAsync(root, "a?.txt")); // no such file; a1.txt matched the pattern
+    }
+
+    [Fact]
     public async Task CommitDetails_HaveTheWholeMessageAndParents()
     {
         if (!GitService.IsAvailable) return;

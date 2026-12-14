@@ -81,6 +81,24 @@ public class GfmEditorTests
         w.Close();
     }
 
+    [AvaloniaTheory]
+    // The "#" of a hashtag was taken for a marker: deleted by "Normal text", or changed into the heading's own.
+    [InlineData("#hashtag text", 0, "#hashtag text")]
+    [InlineData("#hashtag text", 2, "## #hashtag text")]
+    [InlineData("####### seven", 1, "# ####### seven")]
+    // An indented heading is a heading: it got a second marker ("#  ## Title").
+    [InlineData(" ## Title", 1, "# Title")]
+    [InlineData("   ### Title", 0, "Title")]
+    [InlineData("## Title", 2, "## Title")]
+    [InlineData("#", 3, "### ")]
+    public void HeadingLevels_ReadTheMarkerAsTheDisplayDoes(string text, int level, string expected)
+    {
+        var editor = new AvaloniaEdit.TextEditor { Document = new AvaloniaEdit.Document.TextDocument(text + "\nnext") };
+        editor.CaretOffset = 1;
+        EelDitor.App.Editor.MarkdownCommands.SetHeading(editor, level);
+        Assert.Equal(expected + "\nnext", editor.Document.Text);
+    }
+
     [AvaloniaFact]
     public void Math_HidesItsDollars_InTheText()
     {

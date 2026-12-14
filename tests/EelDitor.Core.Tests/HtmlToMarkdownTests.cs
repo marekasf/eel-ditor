@@ -85,6 +85,9 @@ public class HtmlToMarkdownTests
     [InlineData("<p class=MsoNormal>---</p>", "\\---")]
     [InlineData("<p class=MsoNormal>a<br># b</p>", "a\n\\# b")]
     [InlineData("<p class=MsoNormal><code>a`b</code></p>", "``a`b``")]
+    // A character reference written as text showed as its character, and dollars around a word as math.
+    [InlineData("<p class=MsoNormal>Write &amp;copy; or &amp;#169; &amp; more</p>", "Write \\&copy; or \\&#169; & more")]
+    [InlineData("<p class=MsoNormal>Variables $a$ and <b>$b$</b>, US$5, $ 3</p>", "Variables \\$a$ and **\\$b$**, US$5, $ 3")]
     public void WordStyles_AreWrittenSoThatTheirMarkersWork(string body, string markdown) =>
         Assert.Equal(markdown, HtmlToMarkdown.Convert(InWord(body)));
 

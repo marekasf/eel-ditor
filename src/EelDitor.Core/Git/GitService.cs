@@ -1032,6 +1032,9 @@ public static class GitService
         psi.Environment["GIT_TERMINAL_PROMPT"] = "0"; // never wait for a password on a hidden console (push)
         psi.Environment["LC_ALL"] = "C";
         psi.Environment["GIT_EDITOR"] = ":"; // keep git's own message; no editor may open from a hidden process
+        // Paths the editor passes are file names, not patterns: otherwise "*", "?" and "[…]" are wildcards, and
+        // discarding the changes of "notes[1].md" also threw away those of "notes1.md".
+        psi.Environment["GIT_LITERAL_PATHSPECS"] = "1";
         return psi;
     }
 

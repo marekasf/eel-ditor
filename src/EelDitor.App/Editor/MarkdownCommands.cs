@@ -639,7 +639,9 @@ public static class MarkdownCommands
         if (markdownDirectory is { Length: > 0 }
             && string.Equals(Path.GetPathRoot(full), Path.GetPathRoot(Path.GetFullPath(markdownDirectory)), StringComparison.OrdinalIgnoreCase))
             target = Path.GetRelativePath(markdownDirectory, full);
-        target = target.Replace('\\', '/');
+        // A link destination is a URL: "#" starts a fragment, "?" a query, "%xx" is decoded ("C# notes.png" named "C"
+        // on GitHub and in exported HTML, "100%25.png" named "100%.png", in the editor's preview too).
+        target = target.Replace('\\', '/').Replace("%", "%25").Replace("#", "%23").Replace("?", "%3F");
         if (target.IndexOfAny([' ', '(', ')', '<', '>']) >= 0) target = "<" + target + ">";
         string alt = Path.GetFileNameWithoutExtension(full).Replace('[', '(').Replace(']', ')');
         return $"![{alt}]({target})";
@@ -706,15 +708,15 @@ public static class MarkdownCommands
         var doc = editor.Document;
         var line = doc.GetLineByOffset(editor.CaretOffset);
         string text = doc.GetText(line);
-        int hashes = 0;
-        while (hashes < text.Length && text[hashes] == '#') hashes++;
-        int remove = hashes;
-        if (hashes > 0) while (remove < text.Length && text[remove] == ' ') remove++;
+        // The marker as the display reads it (up to three spaces, 1–6 "#", a space or the line end): the "#" of
+        // "#hashtag" is text and stays, and " ## Title" is a heading already (it got a second marker).
+        var marker = System.Text.RegularExpressions.Regex.Match(text, @"^ {0,3}#{1,6}(?:[ \t]+|$)");
+        int remove = marker.Length;
         string prefix = level > 0 ? new string('#', level) + " " : "";
         // A setext heading (the line above "===" or "---"): its underline goes, so that one marking stays.
         using (doc.RunUpdate())
         {
-            if (hashes == 0 && text.Trim().Length > 0 && line.NextLine is { } next
+            if (!marker.Success && text.Trim().Length > 0 && line.NextLine is { } next
                 && System.Text.RegularExpressions.Regex.IsMatch(doc.GetText(next), @"^ {0,3}(=+|-{2,})[ \t]*$"))
                 doc.Remove(line.EndOffset, next.EndOffset - line.EndOffset);
             doc.Replace(line.Offset, remove, prefix);
