@@ -1032,17 +1032,24 @@ public static class GitService
         psi.Environment["GIT_TERMINAL_PROMPT"] = "0"; // never wait for a password on a hidden console (push)
         psi.Environment["LC_ALL"] = "C";
         psi.Environment["GIT_EDITOR"] = ":"; // keep git's own message; no editor may open from a hidden process
-        // Paths the editor passes are file names, not patterns: otherwise "*", "?" and "[…]" are wildcards, and
-        // discarding the changes of "notes[1].md" also threw away those of "notes1.md".
-        psi.Environment["GIT_LITERAL_PATHSPECS"] = "1";
         return psi;
     }
+
+    /// <summary>
+    /// "--literal-pathspecs" for the commands the editor gives file paths: otherwise "*", "?" and "[…]" in a path are
+    /// wildcards, and discarding the changes of "notes[1].md" also threw away those of "notes1.md". Only for these:
+    /// commands like <c>stash push -u</c> run git again with pathspec magic of their own, which a literal setting (it
+    /// passes to them) breaks (untracked files were stashed and left in place).
+    /// </summary>
+    private static IReadOnlyList<string> LiteralPaths(IReadOnlyList<string> args) =>
+        args.Count > 0 && args[0] is "add" or "restore" or "rm" or "ls-files" or "log" or "blame" or "diff" or "diff-tree"
+            ? ["--literal-pathspecs"] : [];
 
     private static async Task<Result> RunCore(string workingDirectory, IReadOnlyList<string> args, CancellationToken ct)
     {
         var (guards, refusal) = await GuardsFor(workingDirectory, ct).ConfigureAwait(false);
         if (refusal is not null) return new Result(128, [], refusal);
-        var psi = StartInfo(workingDirectory, [.. guards, "-c", "core.quotepath=off", "--no-pager", .. WithoutDiffPrograms(args)]);
+        var psi = StartInfo(workingDirectory, [.. guards, "-c", "core.quotepath=off", "--no-pager", .. LiteralPaths(args), .. WithoutDiffPrograms(args)]);
         using var p = Process.Start(psi) ?? throw new InvalidOperationException("git");
         try { p.PriorityClass = ProcessPriorityClass.BelowNormal; } catch (Exception) { }
         using var ms = new MemoryStream();

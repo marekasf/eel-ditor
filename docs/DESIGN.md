@@ -731,10 +731,12 @@ diff-friendly mode.
   filter whose name holds `=` stops git in the repository: `-c` splits at the first `=`, so `-c filter.a=b.clean=`
   sets `filter.a` and the filter stays (`GIT_CONFIG_COUNT` would take any key, but older git ignores it silently). The user's own (global, system) configuration is trusted. Not covered: hooks and the programs of
   fetch, push and signing commits, which run on what the user asks for (as in every git client).
-- **Paths the editor gives git are literal** (`GIT_LITERAL_PATHSPECS=1` on every git call, `GitService.StartInfo`).
-  **Why:** git reads a path after `--` as a pattern too, and `[`, `]` are allowed in Windows file names: Discard
-  changes on `notes[1].md` also threw away the work in `notes1.md`. The editor never passes a pattern on purpose
-  (the git console only shows the commands it ran); a pattern would have to be written as `:(glob)…`.
+- **Paths the editor gives git are literal** (`--literal-pathspecs` on add, restore, rm, ls-files, log, blame and
+  diff, `GitService.LiteralPaths`). **Why:** git reads a path after `--` as a pattern too, and `[`, `]` are allowed
+  in Windows file names: Discard changes on `notes[1].md` also threw away the work in `notes1.md`. The editor never
+  passes a pattern on purpose (the git console only shows the commands it ran). **Not on every call:** the setting
+  passes to the git processes a command starts, and `stash push --include-untracked` uses pathspec magic of its own
+  there; with it literal, untracked files were stashed and left in place.
 - **Paths in solutions and projects on another computer are left out** (`SolutionReader.Resolve`), for the same
   reason: opening a .sln looks at its projects at once.
 - **Web addresses go to the browser written out by `Uri`** (`WebAddress.ForBrowser`): quotes and spaces escaped, so
