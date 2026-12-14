@@ -8,6 +8,8 @@
 - **FIXED:** Find previous with an expression that matches an empty text (`^`) stayed at the same place, and Find next with `$` stayed at the end of the text instead of starting over.
 - **FIXED:** Heading commands took the `#` of a `#hashtag` for a heading marker (Normal text deleted it), and gave a heading indented by a space a second marker.
 - **FIXED:** Text pasted from a web page or a Word document that held `&copy;` showed ©, and `$a$` showed as math.
+- **FIXED:** A file changed again while the editor was reading its previous change kept the older content until the window was activated again.
+- **FIXED:** A file whose folder did not exist when it was opened (restored from a backup, its folder created again later) was never watched for changes; its folder is watched once it is back.
 - **FIXED:** An image dropped into a Markdown file whose name holds `#` or `%` got a path that named another file (on GitHub, in exported HTML and in the editor's preview).
 
 ## 1.0.0

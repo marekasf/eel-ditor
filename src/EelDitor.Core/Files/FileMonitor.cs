@@ -22,15 +22,41 @@ public sealed class FileMonitor : IDisposable
     /// <summary>Raised (on a thread pool thread) with the full path of a watched file that changed, appeared or disappeared.</summary>
     public event Action<string>? Changed;
 
+    private readonly Lock _gate = new();
+
+    /// <summary>Whether the folder of a watched file has a watcher (false while the folder does not exist).</summary>
+    public bool HasWatcher(string path) => Path.GetDirectoryName(Path.GetFullPath(path)) is { } dir && _watchers.ContainsKey(dir);
+
+    /// <summary>
+    /// Watches a file. Called again for a file already watched, it makes the watcher its folder still lacks: a folder
+    /// missing at the first call (a document restored from a backup, its folder created again by git later) left the
+    /// file unwatched for good.
+    /// </summary>
     public void Watch(string path)
     {
         path = Path.GetFullPath(path);
-        if (!_files.TryAdd(path, 0)) return;
+        _files.TryAdd(path, 0);
+        WatchFolderOf(path);
+    }
+
+    /// <summary>
+    /// Makes the watchers the watched files' folders lack (folders missing when their files were watched, back now).
+    /// Run when the window is activated. Files unwatched for a while (the editor's own write) stay unwatched.
+    /// </summary>
+    public void WatchFoldersBack()
+    {
+        foreach (var path in _files.Keys) WatchFolderOf(path);
+    }
+
+    private void WatchFolderOf(string path)
+    {
         string? dir = Path.GetDirectoryName(path);
-        if (dir is null || !Directory.Exists(dir)) return;
-        _watchers.GetOrAdd(dir, d =>
+        if (dir is null || _watchers.ContainsKey(dir) || !Directory.Exists(dir)) return;
+        // One watcher per folder: GetOrAdd could run its factory twice and leave the extra watcher undisposed.
+        lock (_gate)
         {
-            var w = new FileSystemWatcher(d)
+            if (_watchers.ContainsKey(dir) || !_files.ContainsKey(path)) return;
+            var w = new FileSystemWatcher(dir)
             {
                 NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.FileName | NotifyFilters.CreationTime,
                 IncludeSubdirectories = false,
@@ -41,8 +67,8 @@ public sealed class FileMonitor : IDisposable
             w.Renamed += (s, e) => { OnPath(e.OldFullPath); OnPath(e.FullPath); };
             w.Error += (_, _) => { /* buffer overflow etc.: Poll() on activation still catches changes */ };
             try { w.EnableRaisingEvents = true; } catch (Exception ex) when (ex is IOException or ArgumentException) { }
-            return w;
-        });
+            _watchers[dir] = w;
+        }
     }
 
     public void Unwatch(string path)
@@ -51,8 +77,11 @@ public sealed class FileMonitor : IDisposable
         if (!_files.TryRemove(path, out _)) return;
         string? dir = Path.GetDirectoryName(path);
         if (dir is null) return;
-        bool stillUsed = _files.Keys.Any(f => PathComparer.Equals(Path.GetDirectoryName(f), dir));
-        if (!stillUsed && _watchers.TryRemove(dir, out var w)) w.Dispose();
+        lock (_gate)
+        {
+            bool stillUsed = _files.Keys.Any(f => PathComparer.Equals(Path.GetDirectoryName(f), dir));
+            if (!stillUsed && _watchers.TryRemove(dir, out var w)) w.Dispose();
+        }
     }
 
     private void OnEvent(object sender, FileSystemEventArgs e) => OnPath(e.FullPath);
@@ -88,8 +117,11 @@ public sealed class FileMonitor : IDisposable
 
     public void Dispose()
     {
-        foreach (var w in _watchers.Values) w.Dispose();
-        _watchers.Clear();
+        lock (_gate)
+        {
+            foreach (var w in _watchers.Values) w.Dispose();
+            _watchers.Clear();
+        }
         foreach (var c in _debounce.Values) c.Cancel();
     }
 }

@@ -101,6 +101,37 @@ public class UserScenarioTests
     }
 
     [AvaloniaFact]
+    public void AChangeDuringACheckOfTheFile_IsCheckedWhenItEnds()
+    {
+        // A second change came while the first was being read: it was dropped, and the document stayed on the older
+        // content until the window was activated again (docs/CODE_REVIEW.md, 8).
+        var (w, doc, path) = Open("one\n");
+        File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(1)); // touched: same content
+        using var read = new ManualResetEventSlim();
+        using var gate = new ManualResetEventSlim();
+        bool first = true;
+        w.ReadForDiskCheck = p =>
+        {
+            var bytes = File.ReadAllBytes(p);
+            if (first) { first = false; read.Set(); gate.Wait(TimeSpan.FromSeconds(20)); }
+            return bytes;
+        };
+        var checking = w.CheckDiskStateAsync(doc);
+        Assert.True(read.Wait(TimeSpan.FromSeconds(20)));
+        File.WriteAllText(path, "three\n");
+        File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(2));
+        var again = w.CheckDiskStateAsync(doc);       // the watcher's event for the second write
+        Assert.True(again.IsCompleted);
+        gate.Set();
+        // The check asked for meanwhile is part of the running one: done when it is done. (The folder's watcher
+        // reports the write too, but only later: waiting for the text would let it hide the bug.)
+        Until(() => checking.IsCompleted);
+        Assert.Equal("three\n", doc.Document.Text);
+        Assert.Equal(DiskState.Normal, doc.DiskState);
+        w.Close();
+    }
+
+    [AvaloniaFact]
     public async Task AFileDeletedElsewhere_IsWrittenAgainBySave()
     {
         var (w, doc, path) = Open("text\n");

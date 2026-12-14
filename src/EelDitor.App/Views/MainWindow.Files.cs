@@ -615,6 +615,7 @@ public partial class MainWindow
 
     private void PollFilesOnDisk()
     {
+        _monitor.WatchFoldersBack(); // a folder that was missing when a file was opened may be back
         foreach (var d in _files.Documents.Where(d => d.FilePath is not null).ToList())
             _ = CheckDiskStateAsync(d);
         RequestGitRefreshAll();
@@ -622,9 +623,19 @@ public partial class MainWindow
 
     private readonly HashSet<EditorDocument> _checking = [];
 
+    /// <summary>
+    /// Documents asked to be checked while a check of theirs was running: checked once more when it ends. Dropped,
+    /// a change written while the file was being read (a log written twice in a row) waited for the next activation.
+    /// </summary>
+    private readonly HashSet<EditorDocument> _checkAgain = [];
+
+    /// <summary>Reads a file for the content check (tests hold it to change the file while it runs).</summary>
+    internal Func<string, byte[]> ReadForDiskCheck { get; set; } = File.ReadAllBytes;
+
     internal async Task CheckDiskStateAsync(EditorDocument doc)
     {
-        if (doc.FilePath is null || !_checking.Add(doc)) return;
+        if (doc.FilePath is null) return;
+        if (!_checking.Add(doc)) { _checkAgain.Add(doc); return; }
         try
         {
             var stamp = FileMonitor.GetStamp(doc.FilePath);
@@ -649,7 +660,7 @@ public partial class MainWindow
             // Ignore our own writes and touch-only changes: compare content hashes.
             string? hash = await Task.Run(() =>
             {
-                try { return Convert.ToHexString(SHA1.HashData(File.ReadAllBytes(doc.FilePath))); }
+                try { return Convert.ToHexString(SHA1.HashData(ReadForDiskCheck(doc.FilePath))); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
             });
             if (hash is null) return;
@@ -677,6 +688,7 @@ public partial class MainWindow
         {
             _checking.Remove(doc);
             if (ReferenceEquals(doc, _active)) UpdateInfoBar();
+            if (_checkAgain.Remove(doc) && _files.Documents.Contains(doc)) await CheckDiskStateAsync(doc);
         }
     }
 
