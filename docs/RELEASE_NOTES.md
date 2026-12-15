@@ -1,6 +1,6 @@
 # Release notes
 
-## Unreleased
+## 1.0.1
 
 - **FIXED:** Git commands took a file's name for a pattern: Discard changes on `notes[1].md` also threw away the changes of `notes1.md`, and staging, unstaging, untracking and the file's history took in both files. Names with `[`, `]`, `*` or `?` now name only their own file.
 - **FIXED:** One line per paragraph and Reflow joined consecutive footnote definitions (`[^1]: …` / `[^2]: …`) and link definitions into one line, which broke them; they stay on their own lines now.
