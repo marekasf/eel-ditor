@@ -69,6 +69,16 @@ public sealed partial class MarkdownDocument
         return new MarkdownDocument(lines, []);
     }
 
+    /// <summary>The last line of YAML front matter (<c>---</c> … <c>---</c> or <c>...</c> at the start), or -1.</summary>
+    internal static int FrontMatterEnd(ILineSource source)
+    {
+        int n = source.LineCount;
+        if (n > 1 && source.GetLine(0).TrimEnd() == "---")
+            for (int k = 1; k < Math.Min(n, 500); k++)
+                if (source.GetLine(k).TrimEnd() is "---" or "...") return k;
+        return -1;
+    }
+
     public static MarkdownDocument Parse(ILineSource source)
     {
         int n = source.LineCount;
@@ -78,10 +88,7 @@ public sealed partial class MarkdownDocument
         bool inComment = false, inMath = false;
 
         // YAML front matter (--- … --- or ...): data, shown as it is.
-        int frontMatter = -1;
-        if (n > 1 && source.GetLine(0).TrimEnd() == "---")
-            for (int k = 1; k < Math.Min(n, 500); k++)
-                if (source.GetLine(k).TrimEnd() is "---" or "...") { frontMatter = k; break; }
+        int frontMatter = FrontMatterEnd(source);
         for (int k = 0; k <= frontMatter; k++) lines[k] = LineRender.Plain;
 
         for (int i = frontMatter + 1; i < n; i++)
@@ -148,6 +155,10 @@ public sealed partial class MarkdownDocument
                             InlineParser.Parse(rowText, cell.Start, cell.End, render,
                                 row.Kind == MdLineKind.TableHeader ? MdStyle.Bold : MdStyle.None);
                         }
+                        // GFM: a pipe in a cell is written \| also inside code, and shown without its backslash.
+                        foreach (var code in render.Styles.Where(s => s.Style.HasFlag(MdStyle.Code)).ToList())
+                            for (int k = code.Start; k + 1 < code.End; k++)
+                                if (rowText[k] == '\\' && rowText[k + 1] == '|') render.Hidden.Add(new HiddenRange(k, 1));
                     }
                     lines[row.LineIndex] = render;
                 }

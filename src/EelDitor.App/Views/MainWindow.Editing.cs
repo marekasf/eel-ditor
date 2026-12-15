@@ -228,8 +228,8 @@ public partial class MainWindow
                 string t = doc.GetText(line);
                 int n = t.Length;
                 while (n > 0 && t[n - 1] is ' ' or '\t') n--;
-                // Markdown hard line breaks (two trailing spaces) are significant.
-                if (_active?.IsMarkdown == true && t.Length - n == 2 && t.EndsWith("  ")) continue;
+                // A Markdown hard line break (two or more trailing spaces) is significant: two spaces are kept.
+                if (_active?.IsMarkdown == true && t.Length - n >= 2 && t.AsSpan(n).Trim(' ').IsEmpty) n += 2;
                 if (n < t.Length) doc.Remove(line.Offset + n, t.Length - n);
             }
         }

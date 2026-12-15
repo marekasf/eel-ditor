@@ -147,7 +147,7 @@ public static partial class ListEdit
             // Every item from the new one on: one more than before.
             int n = newNumber!.Value;
             foreach (int s in siblings.Where(s => after ? s > start : s >= start))
-                changes.Add((s + 1, Renumber(lines[s], ++n)));
+                foreach (var (l, t) in RenumberItem(lines, s, ++n)) changes.Add((l + 1, t));
         }
         return new Change(insertAt, text, text.Length, changes.Where(c => c.Item2 != lines[c.Item1 - 1]).ToList());
     }
@@ -169,7 +169,7 @@ public static partial class ListEdit
         {
             int n = newNumber!.Value;
             foreach (int s in siblings.Where(s => s > line))
-                changes.Add((s + 1, Renumber(lines[s], ++n)));
+                foreach (var (l, t) in RenumberItem(lines, s, ++n)) changes.Add((l + 1, t));
         }
         return new Change(line + 1, prefix + rest, prefix.Length, changes.Where(c => c.Item2 != lines[c.Item1 - 1]).ToList());
     }
@@ -185,15 +185,36 @@ public static partial class ListEdit
         var changes = new List<(int, string)>();
         int n = 0;
         foreach (int s in Siblings(lines, start))
-        {
-            string text = Renumber(lines[s], ++n);
-            if (text != lines[s]) changes.Add((s, text));
-        }
+            foreach (var (l, text) in RenumberItem(lines, s, ++n))
+                if (text != lines[l]) changes.Add((l, text));
         return changes;
     }
 
     /// <summary>An item with nothing after its marker (Enter there ends the list).</summary>
     public static bool IsEmptyItem(string line) => Parse(line) is { } item && line[item.ContentStart..].Trim().Length == 0;
+
+    /// <summary>
+    /// The item at <paramref name="start"/> with a new number, and its continuation lines and nested items moved by as
+    /// many columns as the number's width changed: <c>9. i⏎   - x</c> becomes <c>10. i⏎    - x</c>. Left at three
+    /// columns, the nested item was no longer nested on GitHub (less indented than the item's text). Lines indented
+    /// with tabs, and lazy lines (not indented), stay as they are.
+    /// </summary>
+    private static IEnumerable<(int Line, string Text)> RenumberItem(IReadOnlyList<string> lines, int start, int number)
+    {
+        var item = Parse(lines[start])!;
+        yield return (start, Renumber(lines[start], number));
+        int delta = number.ToString(System.Globalization.CultureInfo.InvariantCulture).Length - (item.Marker.Length - 1);
+        if (delta == 0) yield break;
+        int end = ItemEnd(lines, start);
+        for (int i = start + 1; i <= end; i++)
+        {
+            string l = lines[i];
+            int indent = IndentOf(l);
+            if (l.Trim().Length == 0 || indent <= item.Indent || l.AsSpan(0, indent).Contains('\t')) continue;
+            if (delta > 0) yield return (i, new string(' ', delta) + l);
+            else if (Math.Min(-delta, indent - item.Indent - 1) is int cut and > 0) yield return (i, l[cut..]);
+        }
+    }
 
     private static string Renumber(string line, int number)
     {

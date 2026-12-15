@@ -490,6 +490,8 @@ public static partial class HtmlToMarkdown
         for (int i = 0; i < text.Length; i++)
         {
             char c = text[i];
+            // A "_" inside a word is never emphasis (CommonMark): load_from_sqlite stays as it is, without backslashes.
+            if (c == '_' && IntraWord(text, i)) { sb.Append(c); continue; }
             if (c is '*' or '_' or '`' or '\\' or '[' or ']' or '~' or '^'
                 || c == '=' && i + 1 < text.Length && text[i + 1] == '=' && (i == 0 || text[i - 1] != '=')
                 || c == '<' && i + 1 < text.Length && (char.IsAsciiLetter(text[i + 1]) || text[i + 1] == '/')
@@ -501,6 +503,15 @@ public static partial class HtmlToMarkdown
             sb.Append(c);
         }
         return sb.ToString();
+    }
+
+    /// <summary>The run of "_" at <paramref name="i"/> has a letter or digit on both sides.</summary>
+    private static bool IntraWord(string text, int i)
+    {
+        int from = i, to = i;
+        while (from > 0 && text[from - 1] == '_') from--;
+        while (to + 1 < text.Length && text[to + 1] == '_') to++;
+        return from > 0 && char.IsLetterOrDigit(text[from - 1]) && to + 1 < text.Length && char.IsLetterOrDigit(text[to + 1]);
     }
 
     /// <summary>What may be a character reference (<c>&amp;copy;</c>, <c>&amp;#169;</c>, <c>&amp;#xA9;</c>) at the match start.</summary>

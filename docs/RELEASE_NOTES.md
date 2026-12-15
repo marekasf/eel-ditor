@@ -4,6 +4,14 @@
 
 - **NEW:** `--wait` opens a file in a window of its own and ends when the file is closed, so Eel-ditor can be the editor of git's commit messages (`git config --global core.editor "'C:/Program Files/Eel-ditor/EelDitor.exe' --wait"`). The window does not touch the list of open files and asks about unsaved changes when it closes.
 - **FIXED:** A folder given on the command line (`EelDitor.exe C:\projekt`) was reported as a file that was not found; it opens its files now, as a folder dropped on the window does.
+- **NEW:** Links to headings work: a table of contents (`[Install](#install)`) moves the caret to its heading, in the file or in a linked one (`notes.md#install`), and exported pages give headings the same anchors as GitHub (`zażółć-gęślą`, `-1` for a repeated one). An anchor without a heading is said in the status bar.
+- **FIXED:** Text pasted from a web page got a backslash before every underscore (`load\_from\_sqlite`); an underscore inside a word is left as it is.
+- **FIXED:** When a list was renumbered past 9 (or 99), the item's text moved right but its nested items stayed, so they were no longer nested on GitHub; they move with it now.
+- **FIXED:** Trim trailing whitespace removed a Markdown line break written with three or more spaces; it keeps two of them now.
+- **FIXED:** YAML front matter was exported (and previewed) as two lines across the page with its data as a paragraph between them; it is written as it is, as the editor shows it.
+- **FIXED:** In the export and the preview, the second paragraph of a list item was joined to the item's first line.
+- **FIXED:** An image whose path holds a space (`![photo](my photo.png)`, as Typora and Obsidian write it) was looked for under the name before the space and not shown; a link's title (`[a](notes.md "Notes")`) was taken for part of its address.
+- **FIXED:** A pipe written `\|` in code in a table cell was shown with its backslash; it is shown as `|`, as on GitHub.
 - **FIXED:** A window started with `--new-window` took some of the files opened later by double-clicking them in Explorer, instead of the main window.
 
 ## 1.0.1

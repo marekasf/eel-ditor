@@ -142,4 +142,16 @@ public class HtmlToMarkdownTests
         string md = HtmlToMarkdown.Convert("<table><tr><td>a</td><td>b</td></tr><tr><td>c</td><td>d</td></tr></table>");
         Assert.Equal("|  |  |\n|---|---|\n| a | b |\n| c | d |", md);
     }
+
+    [Theory]
+    [InlineData("<p>call load_from_sqlite(sqlite_conn, pg_conn) now</p>", "call load_from_sqlite(sqlite_conn, pg_conn) now")]
+    [InlineData("<p>MAX__VALUE and v1_2</p>", "MAX__VALUE and v1_2")]
+    [InlineData("<p>__init__.py and _private and trailing_</p>", "\\_\\_init\\_\\_.py and \\_private and trailing\\_")]
+    [InlineData("<p>2*3*4</p>", "2\\*3\\*4")]
+    public void AnUnderscoreInsideAWord_GetsNoBackslash(string html, string expected)
+    {
+        // Obsidian users' report: every "_" of code pasted from a web page got a backslash (in the file and its diff),
+        // though inside a word it is never emphasis (docs/CODE_REVIEW.md, 31).
+        Assert.Equal(expected, HtmlToMarkdown.Convert(html));
+    }
 }

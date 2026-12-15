@@ -399,6 +399,9 @@ item under the one above it, indented to that item's text (as Markdown nests lis
 nested items; Shift+Tab there takes it a level up. The first item of a list has nothing to nest under: Tab types. Wrapped list items cannot get a hanging indent: Avalonia's
 text formatter ignores paragraph indentation (verified; AvaloniaEdit's `WordWrapIndentation` has no effect), see §13.
 
+A number that gets wider or narrower (9 → 10) moves the item's continuation lines and nested items with its text, so
+they stay nested on GitHub (Enter, Insert item, Renumber).
+
 **Renumber items** (list menus, only in an ordered list) numbers the caret's list 1…N, keeping its delimiter and
 indentation; nested lists keep their numbers. It is an explicit command because it may change many lines, which
 editing never does by itself (see above).
@@ -425,6 +428,19 @@ Backspace or Delete anywhere on it removes the whole line.
   item or a quote is not one (the "---" is a rule); `- - -` with spaces is a rule. Before, `===` was text and the
   preview turned `---` under a paragraph into a rule. A heading level command on such a heading removes the
   underline, so the heading is marked once.
+- *Links to headings* (`[Install](#install)`, `notes.md#install`): headings get GitHub's anchors (lower case,
+  letters with diacritics and digits kept, spaces to `-`, punctuation and emoji left out, `-1`, `-2` for repeated
+  ones; `HeadingAnchors`). The export writes them as `id`s (so the preview and an exported page follow such links),
+  and a link opened in the editor moves the caret to its heading, in this file or the linked one; an anchor written
+  in another case still finds it, one without a heading is said in the status bar. **Why:** a README's table of
+  contents did nothing anywhere (from other editors' bug reports).
+- *Paths with spaces* in links and images (`![a](my photo.png)`) are read whole, as Typora and Obsidian write and
+  read them (CommonMark keeps such a link as text); a quoted title after a space (`"…"`, `'…'`) is left out of the
+  address, and `<…>` still works. **Why:** the image was cut at the space and not found (from other editors' bugs).
+- *A pipe in code in a table cell* is written `\|` and shown as `|` (GFM spec example 200); the cell editor shows the
+  backslash, as written.
+- *YAML front matter* is data: the text shows it plain and the export writes it as preformatted text, as written (its
+  `---` lines are no rules).
 - *Character references* (`&amp;`, `&copy;`, `&#169;`, `&#x41;`; only names HTML knows) are shown as their
   characters: the reference is hidden but its `;`, drawn as the character, so the caret and the keys treat it as
   one character, as an image (Backspace removes all of it). Not in tables, whose grid and cell editor show text as

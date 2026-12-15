@@ -618,7 +618,7 @@ public class HtmlPreviewTests
     }
 
     [AvaloniaTheory]
-    [InlineData("a.md", "# Tytuł\n\ntekst **gruby**\n", "<h1>Tytuł</h1>")]
+    [InlineData("a.md", "# Tytuł\n\ntekst **gruby**\n", "<h1 id=\"tytuł\">Tytuł</h1>")]
     [InlineData("a.txt", "zwykły <tekst>\n", "zwykły &lt;tekst&gt;")]
     [InlineData("a.html", "<html><head><title>T</title></head><body><p>akapit</p></body></html>", "<p>akapit</p>")]
     public void PrintPage_OpensThePrintDialog_AndKeepsTheContent(string name, string text, string expected)

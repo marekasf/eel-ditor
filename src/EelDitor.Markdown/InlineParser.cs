@@ -114,9 +114,7 @@ public static class InlineParser
             if (c == '!' && i + 1 < end && line[i + 1] == '['
                 && TryParseLink(line, i + 1, end, ref closers, out int altEnd, out int srcStart, out int srcEnd, out int imageEnd, image: true))
             {
-                string target = line[srcStart..srcEnd].Trim();
-                if (target.StartsWith('<') && target.IndexOf('>') is int gt and > 0) target = target[1..gt]; // <path with spaces>
-                else if (target.IndexOf(' ') is int space and > 0) target = target[..space]; // drop an optional "title"
+                string target = Destination(line[srcStart..srcEnd]);
                 if (altEnd > i + 2)
                 {
                     into.Hidden.Add(new HiddenRange(i, 2));
@@ -151,7 +149,7 @@ public static class InlineParser
             {
                 into.Hidden.Add(new HiddenRange(i, 1));
                 into.Hidden.Add(new HiddenRange(textEnd, linkEnd - textEnd));
-                into.Styles.Add(new StyledRange(i + 1, textEnd, baseStyle | MdStyle.Link, line[urlStart..urlEnd]));
+                into.Styles.Add(new StyledRange(i + 1, textEnd, baseStyle | MdStyle.Link, Destination(line[urlStart..urlEnd])));
                 // Emphasis inside link text is allowed; only the destination part is opaque.
                 opaque.Add((textEnd, linkEnd));
                 i = linkEnd;
@@ -242,6 +240,20 @@ public static class InlineParser
     }
 
     /// <summary>Length of a <c>&lt;br&gt;</c>, <c>&lt;br/&gt;</c> or <c>&lt;br /&gt;</c> tag (any case) at <paramref name="i"/>, or 0.</summary>
+    /// <summary>
+    /// The path or address of a link or image: what is inside <c>&lt;…&gt;</c>, or the text without an optional title
+    /// (<c>"…"</c> or <c>'…'</c> after a space). Spaces in a path are kept, as Typora and Obsidian write them:
+    /// <c>![a](my image.png)</c> was cut at the space and looked for the file "my".
+    /// </summary>
+    internal static string Destination(string raw)
+    {
+        string t = raw.Trim();
+        if (t.StartsWith('<') && t.IndexOf('>') is int gt and > 0) return t[1..gt];
+        if (t.Length >= 2 && t[^1] is '"' or '\'' && t.LastIndexOf(t[^1], t.Length - 2) is int open and > 0 && char.IsWhiteSpace(t[open - 1]))
+            return t[..open].TrimEnd();
+        return t;
+    }
+
     public static int BreakTagLength(string s, int i, int end)
     {
         if (i + 4 > end || s[i] != '<' || (s[i + 1] | 0x20) != 'b' || (s[i + 2] | 0x20) != 'r') return 0;

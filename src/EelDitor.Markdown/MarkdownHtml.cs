@@ -85,7 +85,17 @@ public static partial class MarkdownHtml
         var lines = Enumerable.Range(0, source.LineCount).Select(source.GetLine).ToArray();
         var footnotes = new List<(string Label, string Html)>();
         var sb = new StringBuilder();
-        Blocks(lines, model, sb, footnotes, trackSourceLines ? 1 : null);
+        // YAML front matter is data, written as it is (as the editor shows it); its "---" lines are no rules.
+        if (MarkdownDocument.FrontMatterEnd(source) is int frontMatter and >= 0)
+        {
+            sb.Append("<pre class=\"front-matter\"").Append(SourceLine(trackSourceLines ? 1 : null)).Append("><code>");
+            for (int k = 0; k <= frontMatter; k++) sb.Append(WebUtility.HtmlEncode(lines[k])).Append('\n');
+            sb.Append("</code></pre>\n");
+            for (int k = 0; k <= frontMatter; k++) lines[k] = "";
+        }
+        // Headings get GitHub's anchors, so "[Install](#install)" leads to its heading in the page.
+        var anchors = HeadingAnchors.Of(source, model).ToDictionary(a => a.Line, a => a.Id);
+        Blocks(lines, model, sb, footnotes, trackSourceLines ? 1 : null, anchors: anchors);
         if (footnotes.Count > 0)
         {
             sb.Append("<section class=\"footnotes\"><ol>\n");
@@ -105,7 +115,7 @@ public static partial class MarkdownHtml
     private const int MaxNesting = 32;
 
     private static void Blocks(string[] lines, MarkdownDocument model, StringBuilder sb, List<(string, string)> footnotes,
-        int? firstSourceLine = null, int depth = 0)
+        int? firstSourceLine = null, int depth = 0, IReadOnlyDictionary<int, string>? anchors = null)
     {
         if (depth > MaxNesting)
         {
@@ -183,7 +193,9 @@ public static partial class MarkdownHtml
             }
             if (r.Kind == MdLineKind.Heading)
             {
-                sb.Append("<h").Append(r.HeadingLevel).Append(SourceLine(firstSourceLine + i)).Append('>');
+                sb.Append("<h").Append(r.HeadingLevel);
+                if (anchors?.GetValueOrDefault(i) is { } id) sb.Append(" id=\"").Append(Attr(id)).Append('"');
+                sb.Append(SourceLine(firstSourceLine + i)).Append('>');
                 if (line.TrimStart().StartsWith('#')) { sb.Append(Inline(line, r, 0, line.Length, MdStyle.Bold)); i++; }
                 else
                 {
@@ -317,6 +329,7 @@ public static partial class MarkdownHtml
             // Continuation of the last item: indented, or a lazy line right after it.
             if (stack.Count > 0 && (indent > stack[^1].Indent || !blank && Continues(line) && model.GetLine(i).Kind == MdLineKind.Normal && model.GetLine(i).TableIndex < 0))
             {
+                if (blank) stack[^1].Lines.Add(""); // a paragraph of its own in the item, not joined to the line above
                 stack[^1].Lines.Add(line.TrimStart());
                 blank = false;
                 i++;
@@ -349,7 +362,8 @@ public static partial class MarkdownHtml
                 var innerModel = MarkdownDocument.Parse(text);
                 bool simple = true;
                 for (int n = 0; n < inner.Length && simple; n++)
-                    simple = innerModel.GetLine(n) is { Kind: MdLineKind.Normal, TableIndex: < 0 } && !ListItemRegex().IsMatch(inner[n]) && !QuoteRegex().IsMatch(inner[n]);
+                    simple = inner[n].Trim().Length > 0 // a blank line: paragraphs, written as blocks
+                        && innerModel.GetLine(n) is { Kind: MdLineKind.Normal, TableIndex: < 0 } && !ListItemRegex().IsMatch(inner[n]) && !QuoteRegex().IsMatch(inner[n]);
                 if (simple)
                     for (int n = 0; n < inner.Length; n++)
                     {

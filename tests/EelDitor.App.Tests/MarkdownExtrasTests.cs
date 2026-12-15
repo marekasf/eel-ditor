@@ -229,7 +229,7 @@ public class MarkdownExtrasTests
     {
         var (w, doc) = Open("# Tytuł\n\n**gruby**\n");
         string html = MainWindow.ExportHtml(doc);
-        Assert.Contains("<h1>Tytuł</h1>", html);
+        Assert.Contains("<h1 id=\"tytuł\">Tytuł</h1>", html);
         Assert.Contains("<strong>gruby</strong>", html);
         Assert.Contains("<base href=\"file:///", html);
         w.Close();

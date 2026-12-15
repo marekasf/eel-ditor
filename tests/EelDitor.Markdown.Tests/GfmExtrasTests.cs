@@ -19,7 +19,7 @@ public class GfmExtrasTests
         Assert.Equal((MdLineKind.Heading, 2), (doc.GetLine(4).Kind, doc.GetLine(4).HeadingLevel));
         Assert.Equal((MdLineKind.Rule, 2), (doc.GetLine(5).Kind, doc.GetLine(5).HeadingLevel));
         Assert.Contains(doc.GetLine(0).Styles, s => s.Style.HasFlag(MdStyle.Heading));
-        Assert.Equal("<h1>Title</h1>\n<h2>Section\nin two lines</h2>\n<p>text</p>\n", MarkdownHtml.Body("Title\n=====\n\nSection\nin two lines\n---\n\ntext"));
+        Assert.Equal("<h1 id=\"title\">Title</h1>\n<h2 id=\"section-in-two-lines\">Section\nin two lines</h2>\n<p>text</p>\n", MarkdownHtml.Body("Title\n=====\n\nSection\nin two lines\n---\n\ntext"));
     }
 
     [Theory]

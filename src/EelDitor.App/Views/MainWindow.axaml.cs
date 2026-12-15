@@ -642,8 +642,14 @@ public partial class MainWindow : Window
         }
         string path = url;
         int hash = path.IndexOf('#');
+        string? anchor = hash >= 0 && hash + 1 < path.Length ? path[(hash + 1)..] : null;
         if (hash >= 0) path = path[..hash];
-        if (path.Length == 0) return; // an anchor in this file
+        if (path.Length == 0)
+        {
+            // A heading of this file (a table of contents).
+            if (anchor is not null && _active is { } here) GoToHeading(here, anchor);
+            return;
+        }
         var resolved = EelDitor.App.Editor.ImageCache.Resolve(directory, path);
         // A link's address is hidden in the formatted text: before Windows connects to another computer (and offers it
         // the user's sign-in, already by looking whether the file is there), the user is asked.
@@ -651,8 +657,31 @@ public partial class MainWindow : Window
             && await Dialogs.Ask(this, AppInfo.Name, Loc.T("Link.OtherComputer", resolved), Loc.T("Button.Continue"), Loc.T("Button.Cancel")) != 0)
             return;
         if (resolved is { } full && File.Exists(full))
-            await OpenFileByUserAsync(full);
+        {
+            if (await OpenFileByUserAsync(full) is { } opened && anchor is not null) GoToHeading(opened, anchor);
+        }
         else SetStatusMessage(Loc.T("Link.NotFound", url));
+    }
+
+    /// <summary>
+    /// Moves the caret to the heading a link's anchor names (GitHub's slug, <see cref="HeadingAnchors"/>), in a Markdown
+    /// document shown in the editor; an anchor without a heading is said in the status bar.
+    /// </summary>
+    private void GoToHeading(EditorDocument doc, string anchor)
+    {
+        if (!doc.IsMarkdown || !ReferenceEquals(doc, _active) || _diffView is not null) return;
+        var source = new DocumentLineSource(doc.Document);
+        var model = _markdown?.Model ?? MarkdownDocument.Parse(source);
+        if (HeadingAnchors.LineOf(source, model, anchor) is not int line)
+        {
+            SetStatusMessage(Loc.T("Link.HeadingNotFound", "#" + anchor));
+            return;
+        }
+        var target = doc.Document.GetLineByNumber(line + 1);
+        Editor.TextArea.ClearSelection();
+        Editor.CaretOffset = target.Offset;
+        Editor.ScrollTo(target.LineNumber, 1);
+        Editor.Focus();
     }
 
     private void ApplySyntax(EditorDocument doc)

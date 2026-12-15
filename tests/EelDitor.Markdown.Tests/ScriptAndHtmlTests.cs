@@ -49,7 +49,7 @@ public class MarkdownHtmlTests
     public void HeadingsParagraphsAndInlineStyles()
     {
         string html = Html("# Tytuł\n\nTekst **gruby** i *pochyły*,\ndruga linia ~~skreślona~~ H~2~O x^2^ ==ważne== `kod`.\n\n---\n");
-        Assert.Contains("<h1>Tytuł</h1>", html);
+        Assert.Contains("<h1 id=\"tytuł\">Tytuł</h1>", html);
         Assert.Contains("<p>Tekst <strong>gruby</strong> i <em>pochyły</em>,\ndruga linia <del>skreślona</del> H<sub>2</sub>O x<sup>2</sup> <mark>ważne</mark> <code>kod</code>.</p>", html);
         Assert.Contains("<hr>", html);
     }
