@@ -285,19 +285,26 @@ public sealed partial class OpenFilesModel : ObservableObject
         return pi == pattern.Length;
     }
 
-    /// <summary>Replaces the home directory with ~ and elides the middle of very long paths.</summary>
     /// <summary>The path with the home directory written as "~"; the panel trims it from the left when narrow.</summary>
-    public static string HomeRelative(string path)
+    public static string HomeRelative(string path) => HomeRelative(path, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+
+    /// <summary>
+    /// The path with <paramref name="home"/> written as "~": only the home folder itself and what is inside it, not a
+    /// folder whose name merely starts the same (C:\Users\anna2 is not "~2").
+    /// </summary>
+    internal static string HomeRelative(string path, string? home)
     {
-        string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        return !string.IsNullOrEmpty(home) && path.StartsWith(home, StringComparison.OrdinalIgnoreCase) ? "~" + path[home.Length..] : path;
+        if (string.IsNullOrEmpty(home)) return path;
+        home = home.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        bool inside = path.StartsWith(home, StringComparison.OrdinalIgnoreCase)
+            && (path.Length == home.Length || path[home.Length] == Path.DirectorySeparatorChar || path[home.Length] == Path.AltDirectorySeparatorChar);
+        return inside ? "~" + path[home.Length..] : path;
     }
 
+    /// <summary>Replaces the home directory with ~ and elides the middle of very long paths.</summary>
     public static string ShortenPath(string path)
     {
-        string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        if (!string.IsNullOrEmpty(home) && path.StartsWith(home, StringComparison.OrdinalIgnoreCase))
-            path = "~" + path[home.Length..];
+        path = HomeRelative(path);
         const int max = 48;
         if (path.Length <= max) return path;
         var parts = path.Split(Path.DirectorySeparatorChar);

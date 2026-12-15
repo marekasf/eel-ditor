@@ -31,4 +31,28 @@ public class TableClipboardTests
         Assert.Equal(data.Length, Offset("EndHTML"));
         Assert.Contains("<th", TableClipboard.HtmlFromClipboard(data));
     }
+
+    /// <summary>
+    /// CF_HTML allows StartHTML:-1 (no context): the header was then taken for HTML and its "Version:0.9 StartHTML:-1 …"
+    /// pasted as text. The fragment is read instead.
+    /// </summary>
+    [Fact]
+    public void WindowsHtml_WithoutContext_IsReadFromTheFragment()
+    {
+        const string fragment = "<b>zażółć</b>";
+        string Header(int startFragment, int endFragment) =>
+            $"Version:0.9\r\nStartHTML:-1\r\nEndHTML:-1\r\nStartFragment:{startFragment:D10}\r\nEndFragment:{endFragment:D10}\r\n";
+        int headerLength = System.Text.Encoding.UTF8.GetByteCount(Header(0, 0));
+        int end = headerLength + System.Text.Encoding.UTF8.GetByteCount(fragment);
+        byte[] data = System.Text.Encoding.UTF8.GetBytes(Header(headerLength, end) + fragment);
+
+        string html = TableClipboard.HtmlFromClipboard(data);
+
+        Assert.Equal(fragment, html);
+    }
+
+    /// <summary>Text that is not CF_HTML is HTML as it is.</summary>
+    [Fact]
+    public void PlainHtml_IsTakenAsItIs() =>
+        Assert.Equal("<p>StartHTML: means nothing here</p>", TableClipboard.HtmlFromClipboard(System.Text.Encoding.UTF8.GetBytes("<p>StartHTML: means nothing here</p>")));
 }

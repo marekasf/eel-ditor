@@ -11,6 +11,9 @@
 - **FIXED:** A file changed again while the editor was reading its previous change kept the older content until the window was activated again.
 - **FIXED:** A file whose folder did not exist when it was opened (restored from a backup, its folder created again later) was never watched for changes; its folder is watched once it is back.
 - **FIXED:** An image dropped into a Markdown file whose name holds `#` or `%` got a path that named another file (on GitHub, in exported HTML and in the editor's preview).
+- **FIXED:** In the word view of a comparison, text typed after lines removed from the end of a file without a final line break went to the start of the file's last line.
+- **FIXED:** HTML copied by a program that marks it as having no context (`StartHTML:-1`) was pasted with the clipboard's header ("Version:0.9 StartHTML:-1 …") as text.
+- **FIXED:** The open-files panel and the document header wrote a folder next to the home folder whose name starts the same (`C:\Users\anna2` beside `C:\Users\anna`) as `~2`.
 
 ## 1.0.0
 

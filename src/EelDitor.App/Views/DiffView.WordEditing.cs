@@ -119,6 +119,9 @@ public sealed partial class DiffView
             line++;
             lineStart = i + 1;
         }
+        // Past the new text's last line: the line break before lines removed from the end of a text without a final
+        // line break is not the new text's (WordDiff puts it there to show them). What follows it is the text's end.
+        if (line >= right.LineCount) return right.TextLength;
         int removed = RunsIn(lineStart, wordsOffset - lineStart).Where(s => s.Kind == WordChange.Deleted)
             .Sum(s => Math.Min(s.EndOffset, wordsOffset) - Math.Max(s.StartOffset, lineStart));
         int column = wordsOffset - lineStart - removed;

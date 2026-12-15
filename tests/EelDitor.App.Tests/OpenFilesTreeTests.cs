@@ -58,4 +58,17 @@ public class OpenFilesTreeTests
         Assert.Contains(model.Documents, d => d.FilePath == b);
         w.Close();
     }
+
+    /// <summary>Only the home folder and what is inside it are written with "~": not a folder whose name starts the same.</summary>
+    [Theory]
+    [InlineData(@"C:\Users\anna", @"C:\Users\anna\Documents", @"~\Documents")]
+    [InlineData(@"C:\Users\anna", @"C:\Users\anna", "~")]
+    [InlineData(@"C:\Users\anna\", @"C:\Users\anna\Documents", @"~\Documents")]
+    [InlineData(@"C:\Users\anna", @"C:\Users\anna2\Documents", @"C:\Users\anna2\Documents")]
+    [InlineData(@"C:\Users\anna", @"C:\Users\annabel", @"C:\Users\annabel")]
+    public void HomeFolder_IsWrittenAsTilde_OnlyForItselfAndWhatIsInside(string home, string path, string shown)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        Assert.Equal(shown, OpenFilesModel.HomeRelative(path, home));
+    }
 }

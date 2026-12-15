@@ -57,4 +57,42 @@ public class WordViewTypingTests
         w.SimulateCrashForTests();
         w.Close();
     }
+
+    /// <summary>
+    /// The last lines deleted from a text without a final line break: the word view shows them after a line break that
+    /// is not in the text. Typing there was mapped to the start of the text's last line ("a" → "xa").
+    /// </summary>
+    [AvaloniaFact]
+    public void TypingAfterRemovedLastLines_GoesToTheEndOfTheText()
+    {
+        SettingsStore.UseDirectory(TestDirs.New());
+        string dir = TestDirs.New();
+        Directory.CreateDirectory(dir);
+        string path = Path.Combine(dir, "a.txt");
+        File.WriteAllText(path, "one\ntwo");
+        var w = new MainWindow(new AppSettings(), [path]);
+        w.Show();
+        var until = DateTime.UtcNow.AddSeconds(30);
+        while (!w.StartupCompleted && DateTime.UtcNow < until) Dispatcher.UIThread.RunJobs();
+        var doc = ((OpenFilesModel)w.DataContext!).Documents.Single(d => d.FilePath == path);
+        doc.Document.Text = "one";
+        w.RunCommand("diff.disk");
+        Frames();
+        var diff = w.CurrentDiffView!;
+        diff.WordMode = true;
+        Frames();
+        Assert.Equal("one\ntwo", diff.WordsEditor.Document.Text);   // "two" removed
+
+        diff.WordsEditor.TextArea.Focus();
+        diff.WordsEditor.CaretOffset = diff.WordsEditor.Document.TextLength;
+        w.KeyTextInput("x");
+        Frames();
+
+        Assert.EndsWith("x", doc.Document.Text);
+        Assert.StartsWith("one", doc.Document.Text);
+        diff.WordMode = false;
+        Frames();
+        w.SimulateCrashForTests();
+        w.Close();
+    }
 }

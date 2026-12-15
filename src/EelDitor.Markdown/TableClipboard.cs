@@ -93,14 +93,24 @@ public static partial class TableClipboard
         return Encoding.UTF8.GetBytes(string.Format(header, startHtml, endHtml, startFragment, endFragment) + before + fragment + after);
     }
 
-    /// <summary>The HTML in a CF_HTML clipboard value (or the text itself when it has no such header).</summary>
+    /// <summary>
+    /// The HTML in a CF_HTML clipboard value (or the text itself when it has no such header): from StartHTML, or from
+    /// StartFragment when StartHTML is -1 (allowed: "no context"). Without either the header itself was pasted as text.
+    /// </summary>
     public static string HtmlFromClipboard(byte[] data)
     {
         string text = Encoding.UTF8.GetString(data).TrimEnd('\0');
-        var m = Regex.Match(text, @"StartHTML:(\d+)");
-        if (!m.Success) return text;
-        int start = int.Parse(m.Groups[1].Value);
+        int html = text.IndexOf('<');
+        string header = html >= 0 ? text[..html] : text;
+        if (!header.Contains("StartHTML:", StringComparison.Ordinal) && !header.Contains("StartFragment:", StringComparison.Ordinal)) return text;
         var bytes = Encoding.UTF8.GetBytes(text);
-        return start > 0 && start < bytes.Length ? Encoding.UTF8.GetString(bytes, start, bytes.Length - start) : text;
+        foreach (string name in new[] { "StartHTML", "StartFragment" })
+        {
+            var m = Regex.Match(header, name + @":(-?\d{1,10})");
+            if (m.Success && long.TryParse(m.Groups[1].Value, out long start) && start > 0 && start < bytes.Length)
+                return Encoding.UTF8.GetString(bytes, (int)start, bytes.Length - (int)start);
+        }
+        // A header without usable offsets: the HTML is what follows it.
+        return html >= 0 ? text[html..] : text;
     }
 }
