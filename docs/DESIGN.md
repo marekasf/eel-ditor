@@ -126,6 +126,14 @@ test builds away from the running app's folder.
     it was never restored after that window crashed. On Linux and macOS the folder is the owner's only (700).
   - **Several windows:** each window holds a lock file in the backup folder while it runs and takes over only the
     backups of windows whose lock is free (closed or crashed), so `--new-window` never takes a running window's work.
+  - **Only the main window takes files from later starts** (listens on the single-instance pipe): a `--new-window`
+    window listened too and took about half of the files meant for the main one.
+  - **`--wait` (an editor for programs that wait for it: git's `core.editor`)** opens its files in a window of its
+    own, which closes, ending the process, when all of them are closed (Ctrl+W, ✕). It neither hands its files over
+    nor takes files, reads and writes no session, adds nothing to the recent files and keeps **no backups**: closing
+    the window asks about unsaved changes instead. **Why:** git reads the file once the process ends; a start that
+    handed the file to the running window ended at once (git found the message unchanged and gave up the commit), a
+    backup would bring the message back after git had used it, and `--new-window` restored the whole session.
   - **The session belongs to the main window** (the one taking files from later starts, holding the single-instance
     mutex). A `--new-window` window neither reads nor writes session.json while a main window runs; when it is the
     only window left it does both (user's decision). **Why:** each window wrote its own list of files into the same

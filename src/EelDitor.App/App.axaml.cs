@@ -44,8 +44,8 @@ public partial class App : Application
             // Listening starts before the window is made (restoring backups can take seconds): files handed over
             // meanwhile are posted to the UI thread, which runs them once the window exists.
             MainWindow? window = null;
-            // A solution window takes no files from other starts: they go to the ordinary window.
-            if (!SingleInstance.IsSolutionStart(Program.StartupArgs))
+            // A solution, --new-window or --wait window takes no files from other starts: they go to the main window.
+            if (SingleInstance.TakesFilesFromOtherStarts(Program.StartupArgs))
                 SingleInstance.Listen(files => Avalonia.Threading.Dispatcher.UIThread.Post(() => _ = window?.OpenFromOtherInstanceAsync(files)), stop.Token);
             StartupTrace.Mark("main window: create");
             window = new MainWindow(settings, Program.StartupArgs);

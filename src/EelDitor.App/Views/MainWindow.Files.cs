@@ -186,6 +186,7 @@ public partial class MainWindow
 
     private void AddRecent(string path)
     {
+        if (_waitMode) return; // COMMIT_EDITMSG and the like are not files the user opened
         _settings.RecentFiles.RemoveAll(p => FolderFiles.PathComparer.Equals(p, path));
         _settings.RecentFiles.Insert(0, path);
         if (_settings.RecentFiles.Count > AppSettings.MaxRecentFiles) _settings.RecentFiles.RemoveRange(AppSettings.MaxRecentFiles, _settings.RecentFiles.Count - AppSettings.MaxRecentFiles);
@@ -577,6 +578,11 @@ public partial class MainWindow
         if (ReferenceEquals(doc, _active)) Activate(next);
         _files.Remove(doc);
         _history.Remove(doc);
+        if (WaitIsOver)
+        {
+            Close(); // the waiting program goes on (other unsaved documents are asked about)
+            return;
+        }
         if (_files.Documents.Count == 0) NewDocument();
         if (doc.Document.TextLength > LargeDocumentChars) Dispatcher.UIThread.Post(GiveMemoryBack, DispatcherPriority.Background);
     }
@@ -724,7 +730,26 @@ public partial class MainWindow
     /// (it is then the only one). Each window wrote its own list of files into the same session.json, and the last
     /// to write decided which files came back at the next start (user's decision; a solution window has its own).
     /// </summary>
-    private bool OwnsSession => !_newWindow || _solutionPath is not null || !SingleInstance.AnotherMainWindowRuns();
+    private bool OwnsSession => !_waitMode && (!_newWindow || _solutionPath is not null || !SingleInstance.AnotherMainWindowRuns());
+
+    /// <summary>
+    /// Started with <c>--wait</c> by a program that waits for the editor to end (git's <c>core.editor</c>): a window of
+    /// its own, without the session and without backups, that closes (ending the process) when its files are closed.
+    /// </summary>
+    private readonly bool _waitMode;
+
+    /// <summary>The files a <c>--wait</c> start was given: when all of them are closed, the window closes.</summary>
+    private List<EditorDocument> _waitedDocuments = [];
+
+    private bool WaitIsOver => _waitMode && _waitedDocuments.Count > 0 && _waitedDocuments.All(d => d.IsClosed);
+
+    private void StartWaiting(IReadOnlyList<string> args)
+    {
+        _waitedDocuments = LaunchFiles(args).Select(_files.FindByPath).OfType<EditorDocument>().ToList();
+        if (_waitedDocuments.Count == 0) return; // nothing to wait for: the process ends with the window
+        Activate(_waitedDocuments[0]);
+        SetStatusMessage(Loc.T("Status.WaitMode"));
+    }
 
     /// <summary>True once the previous session and the command-line files have been opened.</summary>
     internal bool StartupCompleted => _sessionRestored;

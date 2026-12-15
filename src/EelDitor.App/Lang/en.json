@@ -488,6 +488,7 @@
   "Status.Mixed": "Mixed",
   "Status.Position": "Ln: {0}   Col: {1}   Sel: {2} | {3}",
   "Status.BackupsRestored": "Restored unsaved changes from backups (documents: {0}).",
+  "Status.WaitMode": "When you are done, save and close the file: the program waiting for it will go on.",
   "Status.Reloaded": "{0} changed on disk and was reloaded.",
   "Status.Saved": "Saved {0}.",
   "Status.Spaces": "Spaces: {0}",

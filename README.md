@@ -60,7 +60,15 @@ From the sources (needs the .NET SDK):
 dotnet run --project src/EelDitor.App -- [files...]
 ```
 
-The program runs in a single window: a further start (e.g. double-clicking a file in Explorer) passes the files to the open window. `--new-window` opens a separate window.
+The program runs in a single window: a further start (e.g. double-clicking a file in Explorer) passes the files to the open window. `--new-window` opens a separate window. A folder given on the command line opens its files, as one dropped on the window does.
+
+`--wait` makes Eel-ditor usable as the editor of programs that wait for it, such as git's commit messages:
+
+```
+git config --global core.editor "'C:/Program Files/Eel-ditor/EelDitor.exe' --wait"
+```
+
+The file opens in a window of its own, which closes when the file is closed (Ctrl+W); the program then goes on. Unsaved changes are asked about.
 
 Use `EelDitor.exe "--git=C:\path\to\repo"` (or `eel-ditor --git=/path/to/repo` on Linux) to open the Git tab for a working tree. This opens no files. The repository picker also lists repositories containing open files.
 

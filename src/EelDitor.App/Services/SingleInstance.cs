@@ -38,6 +38,22 @@ internal static class SingleInstance
 
     internal static bool IsSolutionStart(IEnumerable<string> args) => args.Any(a => a.StartsWith(SolutionArgumentPrefix, StringComparison.Ordinal));
 
+    /// <summary>
+    /// A window of its own for a program that waits for the editor (git's <c>core.editor</c>): the process ends when its
+    /// files are closed. It neither hands over nor takes files, and keeps no session and no backups.
+    /// </summary>
+    public const string WaitSwitch = "--wait";
+
+    internal static bool IsWaitStart(IEnumerable<string> args) => args.Contains(WaitSwitch);
+
+    /// <summary>
+    /// Whether this start is the window later starts hand their files to (and so hands its own files over when one
+    /// runs already): not a <c>--new-window</c>, <c>--wait</c> or solution window. A <c>--new-window</c> window listened
+    /// on the same pipe as the main one and took some of the files meant for it.
+    /// </summary>
+    internal static bool TakesFilesFromOtherStarts(IEnumerable<string> args) =>
+        !args.Contains(NewWindowSwitch) && !IsWaitStart(args) && !IsSolutionStart(args);
+
     /// <summary>Sends the files to a running instance. True when it took them (this process should exit).</summary>
     public static bool TryHandOver(string[] args) => TryHandOver(args, PipeName);
 
@@ -70,7 +86,7 @@ internal static class SingleInstance
 
     internal static bool TryHandOver(string[] args, string pipeName, bool checkMutex = true)
     {
-        if (args.Contains(NewWindowSwitch) || IsSolutionStart(args)) return false;
+        if (!TakesFilesFromOtherStarts(args)) return false;
         if (checkMutex)
         {
             _instanceMutex ??= new Mutex(initiallyOwned: false, @"Local\" + pipeName, out _); // = MainWindowMutexName

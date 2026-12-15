@@ -42,7 +42,8 @@ public partial class MainWindow : Window
     public MainWindow(AppSettings settings, string[] args)
     {
         _settings = settings;
-        _newWindow = args.Contains(SingleInstance.NewWindowSwitch);
+        _waitMode = SingleInstance.IsWaitStart(args);
+        _newWindow = args.Contains(SingleInstance.NewWindowSwitch) || _waitMode;
         EelDitor.App.Editor.WidgetGenerator.Scale = settings.ImageScale;
         InitializeComponent();
         StartupTrace.Mark("  xaml loaded");
@@ -77,7 +78,7 @@ public partial class MainWindow : Window
         SetupConflicts();
         EelDitor.App.Editor.HiddenSelection.Refuse(Editor);
         SetupCellEditorDismiss();
-        SetupBackups();
+        if (!_waitMode) SetupBackups(); // closing asks instead: the waiting program reads the file, not a backup
         ApplyThemeToEditor();
 
         FilesTree.SelectionChanged += OnTreeSelectionChanged;
@@ -140,6 +141,7 @@ public partial class MainWindow : Window
             // The files the user is opening come first; the session's other files are read while they are edited.
             if (!_gitOnlyStartup) await RestoreSessionAsync(() => OpenLaunchTargetsAsync(args), LaunchFiles(args));
             else await OpenLaunchTargetsAsync(args);
+            if (_waitMode) StartWaiting(args);
             if (!_gitOnlyStartup && _solutionPath is null && _files.Documents.Count == 0) NewDocument();
             if (_files.Documents.Count == 0) Editor.IsReadOnly = true;
             if (!_gitOnlyStartup) Editor.Focus();
@@ -178,8 +180,12 @@ public partial class MainWindow : Window
 
     private async Task OpenLaunchTargetsAsync(IReadOnlyList<string> targets)
     {
-        foreach (var file in targets.Where(arg => !arg.StartsWith('-')))
-            await OpenFileByUserAsync(file);
+        foreach (var target in targets.Where(arg => !arg.StartsWith('-')))
+        {
+            // A folder (Explorer's "Open with", a script) opens its files as a dropped one does, not "file not found".
+            if (Directory.Exists(target)) await OpenFolderAsync(target);
+            else await OpenFileByUserAsync(target);
+        }
         if (RequestedGitRoot(targets) is { } root)
         {
             _launchedGitRoot = _selectedGitRoot = root;

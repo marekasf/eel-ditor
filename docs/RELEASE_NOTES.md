@@ -1,5 +1,11 @@
 # Release notes
 
+## Unreleased
+
+- **NEW:** `--wait` opens a file in a window of its own and ends when the file is closed, so Eel-ditor can be the editor of git's commit messages (`git config --global core.editor "'C:/Program Files/Eel-ditor/EelDitor.exe' --wait"`). The window does not touch the list of open files and asks about unsaved changes when it closes.
+- **FIXED:** A folder given on the command line (`EelDitor.exe C:\projekt`) was reported as a file that was not found; it opens its files now, as a folder dropped on the window does.
+- **FIXED:** A window started with `--new-window` took some of the files opened later by double-clicking them in Explorer, instead of the main window.
+
 ## 1.0.1
 
 - **FIXED:** Git commands took a file's name for a pattern: Discard changes on `notes[1].md` also threw away the changes of `notes1.md`, and staging, unstaging, untracking and the file's history took in both files. Names with `[`, `]`, `*` or `?` now name only their own file.
