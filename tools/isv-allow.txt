@@ -179,3 +179,7 @@ junction
 [joined] ne prvu
 [joined] se na
 [preposition] s nedavno koristanymi znakami
+gantt
+ni
+d
+w

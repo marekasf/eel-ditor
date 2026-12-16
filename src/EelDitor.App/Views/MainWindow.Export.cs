@@ -2,17 +2,21 @@ using Avalonia.Platform.Storage;
 using EelDitor.App.Documents;
 using EelDitor.App.Services;
 using EelDitor.Markdown;
+using EelDitor.Markdown.Mermaid;
 
 namespace EelDitor.App.Views;
 
 /// <summary>Export of the current document to HTML or PDF (Markdown formatted, other text as it is).</summary>
 public partial class MainWindow
 {
+    /// <summary>What a diagram of a ```mermaid block could not draw, in the user's language.</summary>
+    internal static string DescribeDiagramProblem(DiagramProblem problem) => Loc.T("Diagram." + problem.Kind, problem.Line, problem.Argument);
+
     /// <summary>The page of a document: Markdown formatted with the editor's parser, plain text preformatted.</summary>
     internal static string ExportHtml(EditorDocument doc)
     {
         string text = doc.Document.Text;
-        string body = doc.IsMarkdown ? MarkdownHtml.Body(text) : MarkdownHtml.PlainTextBody(text);
+        string body = doc.IsMarkdown ? MarkdownHtml.Body(text, describeProblem: DescribeDiagramProblem) : MarkdownHtml.PlainTextBody(text);
         string? baseUri = doc.DirectoryPath is { Length: > 0 } dir ? new Uri(Path.TrimEndingDirectorySeparator(dir) + Path.DirectorySeparatorChar).AbsoluteUri : null;
         return MarkdownHtml.Page(Path.GetFileNameWithoutExtension(doc.FileName), body, baseUri);
     }
@@ -27,7 +31,7 @@ public partial class MainWindow
         if (!IsHtml(doc))
         {
             string text = doc.Document.Text;
-            string body = doc.IsMarkdown ? MarkdownHtml.Body(text) : MarkdownHtml.PlainTextBody(text);
+            string body = doc.IsMarkdown ? MarkdownHtml.Body(text, describeProblem: DescribeDiagramProblem) : MarkdownHtml.PlainTextBody(text);
             return MarkdownHtml.Page(Path.GetFileNameWithoutExtension(doc.FileName), body, baseUri, print: true);
         }
         string html = doc.Document.Text;

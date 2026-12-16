@@ -1,5 +1,10 @@
 # Release notes
 
+## Unreleased
+
+- **NEW:** Mermaid Gantt charts: a ```` ```mermaid ```` block with `gantt` is drawn in the HTML preview and in the HTML and PDF export (sections, tasks with `done`/`active`/`crit`, milestones, `after`/`until`, excluded weekends and dates, today's line). The editor shows the code; what cannot be read is said under the chart with its line.
+- **NEW:** Every other type of Mermaid diagram is drawn too: flowcharts, swimlanes, agent flows, sequence, class, state, entity-relationship, user journey, pie, quadrant, requirement, use case, git graph, C4, mind map, timeline, sankey, XY chart, block, packet, kanban, architecture, radar, treemap, Venn, Ishikawa, Wardley, Cynefin, tree view and event modeling diagrams (ZenUML stays code). In the dark theme the diagrams take dark colours. `docs/mermaid-examples.md` shows an example of each.
+
 ## 1.1.0
 
 - **NEW:** `--wait` opens a file in a window of its own and ends when the file is closed, so Eel-ditor can be the editor of git's commit messages (`git config --global core.editor "'C:/Program Files/Eel-ditor/EelDitor.exe' --wait"`). The window does not touch the list of open files and asks about unsaved changes when it closes.

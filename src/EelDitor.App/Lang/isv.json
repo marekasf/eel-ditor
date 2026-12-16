@@ -777,5 +777,21 @@
   "Panel.DeleteUnsaved": "Nezapisane izměny v redaktoru budut izgubjene.",
   "Panel.Deleted": "Odstranjeno: {0}",
   "Panel.DeleteFailed": "Ne jest možno odstraniti {0} ({1}).",
-  "Hint.Map": "Karta (Ctrl+Shift+J) pokazyvaje vse izměny sravnjenja v cělom fajlu. Klik v kartě vede k izměně."
+  "Hint.Map": "Karta (Ctrl+Shift+J) pokazyvaje vse izměny sravnjenja v cělom fajlu. Klik v kartě vede k izměně.",
+  "Diagram.UnsupportedType": "Eel-ditor ne rysuje diagramy Mermaid tipa „{1}“.",
+  "Diagram.Empty": "Diagram jest pusty.",
+  "Diagram.UnknownStatement": "Redok {0}: nejasno: {1}",
+  "Diagram.BadValue": "Redok {0}: cěnnost „{1}“ ne može byti tu upotrěbjena.",
+  "Diagram.BadDate": "Redok {0}: „{1}“ ne jest data v formatu dateFormat.",
+  "Diagram.BadDuration": "Redok {0}: „{1}“ ne jest ni data, ni trvanje (na priklad 3d, 12h, 1w).",
+  "Diagram.UnknownTask": "Redok {0}: nema zadanja s identifikatorom „{1}“.",
+  "Diagram.NoStart": "Redok {0}: prvo zadanje potrěbuje datu početka: {1}",
+  "Diagram.NoDates": "Redok {0}: zadanje nema dat.",
+  "Diagram.TooManyValues": "Redok {0}: prěmnogo cěnnostij: {1}",
+  "Diagram.EndBeforeStart": "Redok {0}: zadanje se končaje prěd svojim početkom: {1}",
+  "Diagram.Circular": "Redok {0}: zadanje čekaje na zadanje, ktoro čekaje na njego: {1}",
+  "Diagram.TooManyTasks": "Redok {0}: rysuje se samo prvyh {1} zadanij.",
+  "Diagram.UnknownName": "Redok {0}: „{1}“ ne jest oprěděljeno.",
+  "Diagram.TooLarge": "Redok {0}: rysuje se samo prvyh {1} elementov.",
+  "Diagram.NotDrawn": "Redok {0}: ne bylo možno narysovati diagram {1}."
 }

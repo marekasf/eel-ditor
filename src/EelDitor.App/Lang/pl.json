@@ -777,5 +777,21 @@
   "Panel.DeleteUnsaved": "Niezapisane zmiany w edytorze przepadną.",
   "Panel.Deleted": "Usunięto: {0}",
   "Panel.DeleteFailed": "Nie udało się usunąć {0} ({1}).",
-  "Hint.Map": "Mapa (Ctrl+Shift+J) pokazuje wszystkie zmiany porównania w całym pliku. Kliknięcie w mapie przenosi do zmiany."
+  "Hint.Map": "Mapa (Ctrl+Shift+J) pokazuje wszystkie zmiany porównania w całym pliku. Kliknięcie w mapie przenosi do zmiany.",
+  "Diagram.UnsupportedType": "Eel-ditor nie rysuje diagramów Mermaid typu „{1}”.",
+  "Diagram.Empty": "Diagram jest pusty.",
+  "Diagram.UnknownStatement": "Wiersz {0}: niezrozumiałe: {1}",
+  "Diagram.BadValue": "Wiersz {0}: wartości „{1}” nie można tu użyć.",
+  "Diagram.BadDate": "Wiersz {0}: „{1}” nie jest datą w formacie dateFormat.",
+  "Diagram.BadDuration": "Wiersz {0}: „{1}” nie jest ani datą, ani czasem trwania (np. 3d, 12h, 1w).",
+  "Diagram.UnknownTask": "Wiersz {0}: nie ma zadania o identyfikatorze „{1}”.",
+  "Diagram.NoStart": "Wiersz {0}: pierwsze zadanie musi mieć datę początku: {1}",
+  "Diagram.NoDates": "Wiersz {0}: zadanie nie ma dat.",
+  "Diagram.TooManyValues": "Wiersz {0}: za dużo wartości: {1}",
+  "Diagram.EndBeforeStart": "Wiersz {0}: zadanie kończy się, zanim się zaczyna: {1}",
+  "Diagram.Circular": "Wiersz {0}: zadanie czeka na zadanie, które czeka na nie: {1}",
+  "Diagram.TooManyTasks": "Wiersz {0}: rysowanych jest tylko pierwszych {1} zadań.",
+  "Diagram.UnknownName": "Wiersz {0}: „{1}” nie jest zdefiniowane.",
+  "Diagram.TooLarge": "Wiersz {0}: rysowanych jest tylko pierwszych {1} elementów.",
+  "Diagram.NotDrawn": "Wiersz {0}: nie udało się narysować diagramu {1}."
 }

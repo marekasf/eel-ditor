@@ -217,7 +217,7 @@ public partial class MainWindow
 
     /// <summary>The HTML to preview for a document, or null when it is neither HTML nor Markdown.</summary>
     internal static string? PreviewHtml(EditorDocument doc) =>
-        IsHtml(doc) ? doc.Document.Text : doc.IsMarkdown ? MarkdownHtml.Body(doc.Document.Text) : null;
+        IsHtml(doc) ? doc.Document.Text : doc.IsMarkdown ? MarkdownHtml.Body(doc.Document.Text, describeProblem: DescribeDiagramProblem) : null;
 
     internal void UpdatePreviewNow()
     {
@@ -268,7 +268,7 @@ public partial class MainWindow
             && ReferenceEquals(source, _active?.Document);
         (HtmlElement Tree, int[]? LineStarts, IReadOnlyList<PreviewSection>? Sections) Parse()
         {
-            var tree = HtmlParser.Parse(rawHtml ? snapshot : MarkdownHtml.Body(snapshot, trackSourceLines: true));
+            var tree = HtmlParser.Parse(rawHtml ? snapshot : MarkdownHtml.Body(snapshot, trackSourceLines: true, describeProblem: DescribeDiagramProblem));
             if (!rawHtml) return (tree, null, PreviewSection.SplitMarkdown(tree));
             var starts = new List<int> { 0 };
             for (int i = 0; i < snapshot.Length; i++)

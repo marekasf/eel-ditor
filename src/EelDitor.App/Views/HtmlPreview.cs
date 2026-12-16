@@ -329,7 +329,8 @@ internal sealed class HtmlRenderer
         switch (e.Name)
         {
             case "p":
-                await RenderBlocks(e, target, s, depth, ParagraphMargin, align);
+                // What a diagram could not draw is said under it, dimmed.
+                await RenderBlocks(e, target, e.Attr("class") == "diagram-problem" ? s with { Dim = true, Italic = true } : s, depth, ParagraphMargin, align);
                 break;
             case "h1" or "h2" or "h3" or "h4" or "h5" or "h6":
             {
@@ -385,6 +386,10 @@ internal sealed class HtmlRenderer
                 break;
             case "summary" or "legend":
                 await RenderBlocks(e, target, s with { Bold = true }, depth, TightMargin, align);
+                break;
+            case "svg" when DiagramView.IsDiagram(e):
+                // A diagram of a ```mermaid block, written by the editor itself.
+                target.Children.Add(drawn = new DiagramView(e, Palette) { HorizontalAlignment = HorizontalAlignment.Left, Margin = TightMargin });
                 break;
             case "iframe" or "video" or "audio" or "canvas" or "svg" or "object":
             {

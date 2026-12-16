@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
+using EelDitor.Markdown.Mermaid;
 
 namespace EelDitor.Markdown;
 
@@ -75,10 +76,27 @@ public static partial class MarkdownHtml
         img { max-width: 100%; } a { color: #0b5cad; }
         li.task { list-style: none; } li.task > .box { display: inline-block; width: 1.3em; margin-left: -1.3em; } li.done { color: #777; }
         .footnotes { font-size: 0.9em; border-top: 1px solid #ccc; margin-top: 2em; }
+        div.mermaid { margin: 0.8em 0; page-break-inside: avoid; } div.mermaid svg { max-width: 100%; height: auto; } p.diagram-problem { color: #9a6700; font-size: 0.9em; margin: 0.2em 0; }
         """;
 
     /// <summary>The HTML of a Markdown text (without the page around it).</summary>
-    public static string Body(string markdown, bool trackSourceLines = false)
+    /// <param name="describeProblem">The text of a problem found in a diagram (the user's language); English when null.</param>
+    /// <param name="today">Where a Gantt chart draws today's line; the current date when null.</param>
+    public static string Body(string markdown, bool trackSourceLines = false, Func<DiagramProblem, string>? describeProblem = null, DateTime? today = null)
+    {
+        var saved = (t_trackSourceLines, t_describeProblem, t_today);
+        (t_trackSourceLines, t_describeProblem, t_today) = (trackSourceLines, describeProblem, today);
+        try { return BodyCore(markdown); }
+        finally { (t_trackSourceLines, t_describeProblem, t_today) = saved; }
+    }
+
+    // The settings of the Body being written, for the blocks deep in lists and quotes. Source lines are counted always
+    // (diagram problems name their lines) and written only when asked for.
+    [ThreadStatic] private static bool t_trackSourceLines;
+    [ThreadStatic] private static Func<DiagramProblem, string>? t_describeProblem;
+    [ThreadStatic] private static DateTime? t_today;
+
+    private static string BodyCore(string markdown)
     {
         var source = new StringLineSource(markdown);
         var model = MarkdownDocument.Parse(source);
@@ -88,14 +106,14 @@ public static partial class MarkdownHtml
         // YAML front matter is data, written as it is (as the editor shows it); its "---" lines are no rules.
         if (MarkdownDocument.FrontMatterEnd(source) is int frontMatter and >= 0)
         {
-            sb.Append("<pre class=\"front-matter\"").Append(SourceLine(trackSourceLines ? 1 : null)).Append("><code>");
+            sb.Append("<pre class=\"front-matter\"").Append(SourceLine(1)).Append("><code>");
             for (int k = 0; k <= frontMatter; k++) sb.Append(WebUtility.HtmlEncode(lines[k])).Append('\n');
             sb.Append("</code></pre>\n");
             for (int k = 0; k <= frontMatter; k++) lines[k] = "";
         }
         // Headings get GitHub's anchors, so "[Install](#install)" leads to its heading in the page.
         var anchors = HeadingAnchors.Of(source, model).ToDictionary(a => a.Line, a => a.Id);
-        Blocks(lines, model, sb, footnotes, trackSourceLines ? 1 : null, anchors: anchors);
+        Blocks(lines, model, sb, footnotes, 1, anchors: anchors);
         if (footnotes.Count > 0)
         {
             sb.Append("<section class=\"footnotes\"><ol>\n");
@@ -106,7 +124,7 @@ public static partial class MarkdownHtml
         return sb.ToString();
     }
 
-    private static string SourceLine(int? line) => line is int n ? $" data-source-line=\"{n}\"" : "";
+    private static string SourceLine(int? line) => line is int n && t_trackSourceLines ? $" data-source-line=\"{n}\"" : "";
 
     /// <summary>
     /// Quotes and lists nested deeper than this (no document is) are shown as written: each level is a call, and a line
@@ -173,6 +191,18 @@ public static partial class MarkdownHtml
                 continue;
             }
 
+            if (r.Kind == MdLineKind.FenceDelimiter && line.Trim().TrimStart('`', '~').Trim().Split(' ')[0].Equals("mermaid", StringComparison.OrdinalIgnoreCase))
+            {
+                // ```mermaid: a diagram (Gantt charts are drawn; other types stay code, with a note).
+                int fence = i;
+                var diagram = new List<string>();
+                i++;
+                while (i < lines.Length && model.GetLine(i).Kind == MdLineKind.Code) diagram.Add(lines[i++]);
+                if (i < lines.Length && model.GetLine(i).Kind == MdLineKind.FenceDelimiter) i++;
+                int documentLine = (firstSourceLine ?? 1) + fence + 1;
+                sb.Append(MermaidHtml.Block(diagram, documentLine, SourceLine(firstSourceLine + fence), t_describeProblem, t_today));
+                continue;
+            }
             if (r.Kind == MdLineKind.FenceDelimiter)
             {
                 string lang = line.Trim().TrimStart('`', '~').Trim();

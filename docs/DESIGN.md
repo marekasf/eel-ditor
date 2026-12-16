@@ -24,7 +24,8 @@ Each decision is written as **Decision** — **Why** — and, where useful, **Co
    splash in a fraction of a second.
 7. **Local and private.** Nothing is fetched from the network (images only from local files).
 8. **Restrained look.** Classic menu, toolbar and scrollbars; one accent colour, otherwise greys; flat, lightly coloured
-   icons; dark theme by default.
+   icons; dark theme by default. Scrollbars keep one width, in trees and lists too: a bar that grows
+   on hover covered the close buttons of the open files.
 9. **Shortcuts: a compromise between Notepad++ and Visual Studio.** AltGr always types its character (§9).
 
 ---
@@ -455,6 +456,37 @@ Backspace or Delete anywhere on it removes the whole line.
   Greek and symbols as Unicode, sub/superscripts, fractions, roots, `\mathbb`, accents; no MathJax or KaTeX (no
   network, no scripts, no embedded browser: principles 6 and 7), so matrices and limits above big operators are
   simplified and an unknown command is shown as written.
+- *Mermaid diagrams* (```` ```mermaid ````, as GitHub shows them): the text shows the code (it is what the user
+  edits); the preview and export draw the diagram. Every type of Mermaid 12 is drawn except ZenUML (a plugin of
+  Mermaid's, not part of it), which stays code with a note; `docs/mermaid-examples.md` has an example of each. Drawn by Eel-ditor itself (`EelDitor.Markdown/Mermaid`): Mermaid is a JavaScript
+  library, and pages run no scripts and the preview has no browser (principles 6 and 7). The syntax is Mermaid's:
+  `dateFormat` (day.js tokens), `axisFormat` (strftime), `tickInterval`, `excludes`/`includes`/`weekend` (a task of a
+  duration skips excluded days, a task with an end date does not, as in Mermaid), `inclusiveEndDates`, `topAxis`,
+  `todayMarker off`, `displayMode compact`, tags `done`/`active`/`crit`/`milestone`/`vert`, `after`/`until` with
+  several ids, tasks referring to tasks written later; `click` is ignored (nothing runs). One layout, `GanttSvg`,
+  writes SVG with each element's class (`band0`, `task done crit`, `today`…): the export puts it in the page with the
+  light page's colours, the preview draws the same elements (`DiagramView`: rect, line, polygon, text only) in the
+  theme's colours, made smaller to fit its width. Text widths are estimated (the browser lays out the export's text).
+  What cannot be read (a bad date, an unknown id, a cycle) is said under the chart with its document line, in the
+  user's language, and the rest is still drawn: a chart that is being written should not vanish at each typo, as
+  Mermaid's does. Limits against hostile files: 2000 tasks, 1000 axis ticks, excluded days walked for at most
+  100 000 days, dates out of range reported as problems. Axis dates use English names, as Mermaid (the same file on
+  GitHub shows the same chart).
+  The other types: each reads its lines (`DiagramInput`: comments, `accTitle`/`accDescr` and `title` taken out) and
+  writes SVG through one writer (`Svg`) that keeps the picture's box around what is drawn. Graphs (flowcharts and
+  swimlanes, agent flows, class, state, entity-relationship, requirement, C4 and use-case diagrams) share a layered
+  layout (`GraphLayout`, after dagre, which Mermaid uses): cycles broken, longest-path ranks, long edges through
+  invisible nodes (labels on one of them), barycentre ordering that keeps a cluster's members together, positions
+  pulled toward their neighbours, nodes of other clusters pushed out of a cluster's box, lines to a cluster cut at its
+  box. The rest have layouts of their own (sequence columns and rows, squarified treemap, sankey columns, git lanes,
+  grids for block and architecture diagrams, a two-sided tree for mind maps…). The layouts are not Mermaid's to the
+  pixel: the same file draws the same diagram, not the same picture. The colours in the SVG are the light page's;
+  the preview keeps them in a light theme (white becoming its background) and, in a dark one, reverses each colour's lightness between the theme's
+  background and text (white becomes the background, dark text light, pale fills dark, hues kept): one rule for
+  every type and for colours the user writes (`style`, `classDef`), instead of a class for each element as the
+  Gantt chart has. Limits: 600 nodes and 2000 edges in a graph, and limits of the same kind in each type, reported
+  as problems; a renderer's exception, which should not happen (a test mangles every example), shows the code with a
+  note instead of breaking the page.
 
 **Images** (`![alt](path)`, a local file that loads) are shown in place of their text, at 100%: one image pixel per
 screen pixel, as an image viewer shows it, made smaller only to fit the width of the view. View → Images chooses
@@ -1174,6 +1206,8 @@ device-independent pixels along that axis.
 | Memory-mapped multi-GB files | out of scope | target is up to a few hundred MB |
 | libgit2 | rejected | native dependency; git CLI is enough |
 | Network images | rejected | privacy |
+| ZenUML diagrams (`zenuml`) | deferred | a plugin of Mermaid's, not part of it; every other Mermaid type is drawn |
+| Mermaid's `layout: elk` / `layout: grid` placement and `look: handDrawn` | deferred | read and ignored: our own layered layout draws every graph |
 | Half a view of space below the last line | withdrawn | the scrollbar moved while a short document did not; the last line stops at the bottom, as in Notepad++ |
 
 ---

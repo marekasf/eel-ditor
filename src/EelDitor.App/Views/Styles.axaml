@@ -192,6 +192,11 @@
   <Style Selector="ScrollViewer">
     <Setter Property="AllowAutoHide" Value="False" />
   </Style>
+  <!-- Trees and lists pass their own setting to the ScrollViewer in their template, over the style above: without
+       this their bar is thin until hovered and then grows over the rows (and their close buttons). -->
+  <Style Selector="TreeView, ListBox">
+    <Setter Property="ScrollViewer.AllowAutoHide" Value="False" />
+  </Style>
 
   <Style Selector="Button.tool">
     <Setter Property="ToolTip.ShowOnDisabled" Value="True" />

@@ -777,5 +777,21 @@
   "Panel.DeleteUnsaved": "Unsaved changes in the editor are lost.",
   "Panel.Deleted": "Deleted: {0}",
   "Panel.DeleteFailed": "Could not delete {0} ({1}).",
-  "Hint.Map": "The map (Ctrl+Shift+J) shows every change of the comparison in the whole file. A click in the map takes you to a change."
+  "Hint.Map": "The map (Ctrl+Shift+J) shows every change of the comparison in the whole file. A click in the map takes you to a change.",
+  "Diagram.UnsupportedType": "Eel-ditor does not draw Mermaid diagrams of type \"{1}\".",
+  "Diagram.Empty": "The diagram is empty.",
+  "Diagram.UnknownStatement": "Line {0}: not understood: {1}",
+  "Diagram.BadValue": "Line {0}: the value \"{1}\" cannot be used here.",
+  "Diagram.BadDate": "Line {0}: \"{1}\" is not a date in the dateFormat.",
+  "Diagram.BadDuration": "Line {0}: \"{1}\" is neither a date nor a duration (such as 3d, 12h, 1w).",
+  "Diagram.UnknownTask": "Line {0}: there is no task with the id \"{1}\".",
+  "Diagram.NoStart": "Line {0}: the first task needs a start date: {1}",
+  "Diagram.NoDates": "Line {0}: the task has no dates.",
+  "Diagram.TooManyValues": "Line {0}: too many values: {1}",
+  "Diagram.EndBeforeStart": "Line {0}: the task ends before it starts: {1}",
+  "Diagram.Circular": "Line {0}: the task waits for a task that waits for it: {1}",
+  "Diagram.TooManyTasks": "Line {0}: only the first {1} tasks are drawn.",
+  "Diagram.UnknownName": "Line {0}: \"{1}\" is not defined.",
+  "Diagram.TooLarge": "Line {0}: only the first {1} elements are drawn.",
+  "Diagram.NotDrawn": "Line {0}: the {1} diagram could not be drawn."
 }
