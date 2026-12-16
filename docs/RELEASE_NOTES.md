@@ -1,6 +1,6 @@
 # Release notes
 
-## Unreleased
+## 1.1.0
 
 - **NEW:** `--wait` opens a file in a window of its own and ends when the file is closed, so Eel-ditor can be the editor of git's commit messages (`git config --global core.editor "'C:/Program Files/Eel-ditor/EelDitor.exe' --wait"`). The window does not touch the list of open files and asks about unsaved changes when it closes.
 - **FIXED:** A folder given on the command line (`EelDitor.exe C:\projekt`) was reported as a file that was not found; it opens its files now, as a folder dropped on the window does.
