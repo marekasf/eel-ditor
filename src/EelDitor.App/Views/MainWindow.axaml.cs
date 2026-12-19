@@ -37,6 +37,8 @@ public partial class MainWindow : Window
     private EditorDocument? _active;
     private bool _closingConfirmed;
 
+    static MainWindow() => ScrollThumbDrag.Register();
+
     public MainWindow() : this(new AppSettings(), []) { }
 
     public MainWindow(AppSettings settings, string[] args)

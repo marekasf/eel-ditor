@@ -2,12 +2,15 @@
 
 ## Unreleased
 
-- **NEW:** Mermaid Gantt charts: a ```` ```mermaid ```` block with `gantt` is drawn in the HTML preview and in the HTML and PDF export (sections, tasks with `done`/`active`/`crit`, milestones, `after`/`until`, excluded weekends and dates, today's line). The editor shows the code; what cannot be read is said under the chart with its line.
-- **NEW:** Every other type of Mermaid diagram is drawn too: flowcharts, swimlanes, agent flows, sequence, class, state, entity-relationship, user journey, pie, quadrant, requirement, use case, git graph, C4, mind map, timeline, sankey, XY chart, block, packet, kanban, architecture, radar, treemap, Venn, Ishikawa, Wardley, Cynefin, tree view and event modeling diagrams (ZenUML stays code). In the dark theme the diagrams take dark colours. `docs/mermaid-examples.md` shows an example of each.
+- **FIXED:** Scrolling a large CSV table is much faster, and the scrollbar reaches its real length in seconds instead of minutes.
+- **FIXED:** A dragged scrollbar thumb stays under the mouse pointer.
+- **FIXED:** The scrollbar of the open files no longer grows over their close buttons.
 
 ## 1.1.0
 
-- **NEW:** `--wait` opens a file in a window of its own and ends when the file is closed, so Eel-ditor can be the editor of git's commit messages (`git config --global core.editor "'C:/Program Files/Eel-ditor/EelDitor.exe' --wait"`). The window does not touch the list of open files and asks about unsaved changes when it closes.
+- **NEW:** Mermaid diagrams render in the HTML preview and in HTML and PDF exports. Eel-ditor draws them locally without scripts and keeps the source editable. Flowcharts, sequence diagrams, mind maps, timelines, kanban boards and the other supported types are shown in [the Mermaid examples](mermaid-examples.md). Diagrams follow the dark theme, and unsupported statements are listed underneath with their line numbers. ZenUML blocks display as code.
+- **NEW:** Mermaid Gantt charts support sections, milestones, task states (`done`, `active`, `crit`), dependencies (`after` and `until`), excluded dates and weekends, and a line for today's date.
+- **NEW:** Use Eel-ditor as Git's commit message editor with `--wait`. It opens the file in a dedicated window, prompts about unsaved changes and returns control to Git when the window closes. Your normal editor session keeps its open files. Run `git config --global core.editor "'C:/Program Files/Eel-ditor/EelDitor.exe' --wait"` with the path to your copy of Eel-ditor.
 - **FIXED:** A folder given on the command line (`EelDitor.exe C:\projekt`) was reported as a file that was not found; it opens its files now, as a folder dropped on the window does.
 - **NEW:** Links to headings work: a table of contents (`[Install](#install)`) moves the caret to its heading, in the file or in a linked one (`notes.md#install`), and exported pages give headings the same anchors as GitHub (`zażółć-gęślą`, `-1` for a repeated one). An anchor without a heading is said in the status bar.
 - **FIXED:** Text pasted from a web page got a backslash before every underscore (`load\_from\_sqlite`); an underscore inside a word is left as it is.

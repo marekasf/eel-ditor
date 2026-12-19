@@ -1164,7 +1164,11 @@ device-independent pixels along that axis.
 - Files load and decode in the background.
 - `LineHeightPrimer` measures lines of non-default height (grid rows, images, styled lines) in small background
   steps so the scrollbar is right from the start and the caret does not outrun the thumb. The first visible line is
-  kept in place while heights above it change.
+  kept in place while heights above it change. Each step ends by letting the text view drop the lines built only to be
+  measured (it searches all built lines for every one: a CSV table of 12,000 rows took minutes), and no step runs
+  while a scrollbar thumb is held.
+- **A dragged scrollbar thumb is placed from the pointer's position** (`ScrollThumbDrag`), not by adding up
+  movements as Avalonia does: with slow frames the thumb drifted away from the pointer.
 
 ---
 

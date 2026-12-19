@@ -1966,6 +1966,19 @@ internal sealed class TableRowRun(TextRunProperties properties, double charWidth
         if (start < run.Length) yield return (run[start..], pieceColumn, column - pieceColumn, true);
     }
 
+    /// <summary>
+    /// The frame lines (borders) as shaped: the same few for every row of a table, and long ones, so shaping them again
+    /// for each row scrolled into view was a good part of the work of scrolling a large table.
+    /// </summary>
+    private static readonly Dictionary<(string Text, Typeface Face, double Size, IBrush Brush, System.Globalization.CultureInfo Culture), FormattedText> Frames = [];
+
+    private static FormattedText Frame(string text, Typeface face, double size, IBrush brush, System.Globalization.CultureInfo culture)
+    {
+        if (Frames.TryGetValue((text, face, size, brush, culture), out var shaped)) return shaped;
+        if (Frames.Count > 500) Frames.Clear();
+        return Frames[(text, face, size, brush, culture)] = new FormattedText(text, culture, FlowDirection.LeftToRight, face, size, brush);
+    }
+
     /// <summary>Shapes the row once: the frame lines and every styled run, at positions relative to the run's origin.</summary>
     private (List<(IBrush Brush, Rect Rect)> Fills, List<(FormattedText Text, Point At, double Scale)> Texts) Build()
     {
@@ -1994,7 +2007,7 @@ internal sealed class TableRowRun(TextRunProperties properties, double charWidth
         {
             var line = lines[i];
             double y = i * lineHeight;
-            var frame = new FormattedText(line.Text, culture, FlowDirection.LeftToRight, tf, size, palette.Dim);
+            var frame = Frame(line.Text, tf, size, palette.Dim, culture);
             double dy = (lineHeight - frame.Height) / 2;
             texts.Add((frame, new Point(0, y + dy), 1));
             if (line.Cells is null) continue;

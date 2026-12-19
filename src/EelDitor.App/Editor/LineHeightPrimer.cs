@@ -74,6 +74,11 @@ internal sealed class LineHeightPrimer
     {
         _posted = false;
         if (_disposed || _queue.Count == 0) return;
+        if (ScrollThumbDrag.Active)
+        {
+            _start.Start(); // the scrollbar's range stays as it is while its thumb is dragged
+            return;
+        }
         var tv = _editor.TextArea.TextView;
         var doc = _editor.Document;
         if (!ReferenceEquals(doc, _view.Document) || !tv.VisualLinesValid || tv.Bounds.Width <= 0)
@@ -118,9 +123,12 @@ internal sealed class LineHeightPrimer
             _editor.UpdateLayout();
             _editor.SetVerticalOffset(tv.GetVisualTopByDocumentLine(top.LineNumber) + within);
         }
-        else if (_queue.Count == 0)
+        else
         {
-            tv.InvalidateMeasure(); // the new height reaches the scrollbar
+            // The new heights reach the scrollbar, and the text view lets go of the lines built to be measured: it
+            // looks every line up among all the built ones, so keeping them made each step slower than the last
+            // (minutes for a CSV file of 12,000 rows).
+            tv.InvalidateMeasure();
         }
         if (_queue.Count > 0)
         {
