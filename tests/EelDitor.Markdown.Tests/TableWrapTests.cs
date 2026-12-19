@@ -98,4 +98,14 @@ public class TableWrapStyleTests
         Assert.Equal(["jeden ", " dwa", "trzy"], TableWrap.WrapCell(text, 10));
         Assert.Equal(["ab", "cd", "", "e"], TableWrap.WrapCell("ab cd\n\ne", 2));
     }
+
+    /// <summary>A list written without spaces was cut inside its words.</summary>
+    [Fact]
+    public void LinesBreakAfterACommaRatherThanInsideAWord()
+    {
+        Assert.Equal(["lasciato,", "solo;", "perso"], TableWrap.WrapCell("lasciato,solo;perso", 9));
+        Assert.Equal(["ab,cd,", "efgh"], TableWrap.WrapCell("ab,cd,efgh", 7));
+        Assert.Equal(["ala,", "ma", "kota"], TableWrap.WrapCell("ala, ma kota", 6));
+        Assert.Equal(["ab", "1,572"], TableWrap.WrapCell("ab 1,572", 5)); // a number is one word
+    }
 }

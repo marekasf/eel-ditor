@@ -90,6 +90,9 @@ public static class TableWrap
         /// </summary>
         public int TypicalWord { get; set; }
 
+        /// <summary>The longest word up to <see cref="OverflowWholeWord"/>: a grid that may be wider never cuts it.</summary>
+        public int WholeWord { get; set; }
+
         /// <summary>The longest part of a word of the header, split after hyphens ("keyboard-intensity": 9).</summary>
         public int HeaderWord { get; set; }
 
@@ -133,15 +136,18 @@ public static class TableWrap
                     int width = 0, at = 0;
                     while (at < part.Length)
                     {
-                        while (at < part.Length && part[at] == ' ') { at++; width++; }
+                        bool spaced = false;
+                        while (at < part.Length && part[at] == ' ') { at++; width++; spaced = true; }
                         int start = at;
-                        while (at < part.Length && part[at] != ' ') at++;
+                        at = WordEnd(part, at);
                         if (at > start)
                         {
                             int w = TextWidth.Of(part[start..at]);
-                            words.Add(w);
+                            words.Add(!spaced && words.Count > 0 ? -w : w);
                             width += w;
                             column.LongestWord = Math.Max(column.LongestWord, w);
+                            // The comma or semicolon that ends it goes with it, over the limit or not.
+                            if (w - (part[at - 1] is ',' or ';' ? 1 : 0) <= OverflowWholeWord) column.WholeWord = Math.Max(column.WholeWord, w);
                             cellWord = Math.Max(cellWord, w);
                             if (header)
                                 for (int from = start, k = start; k < at; k++)
@@ -217,22 +223,20 @@ public static class TableWrap
     public const int OverflowMinColumnWidth = 6;
 
     /// <summary>A word up to this long is not cut when the grid may be wider than the window.</summary>
-    public const int OverflowWholeWord = 12;
+    public const int OverflowWholeWord = 15;
 
     /// <summary>
-    /// Widths for a grid that may be wider than the window (it scrolls sideways: a CSV file): every column keeps the
-    /// words of its typical cell (<see cref="ColumnText.TypicalWord"/>) and of its header (split after hyphens), up to
-    /// <see cref="OverflowWholeWord"/>, and at least <see cref="OverflowMinColumnWidth"/>, so words are rarely cut;
-    /// what is left of the window's width is shared as usual, and a table whose minimum widths do not fit is wider
-    /// than the window. (The longest word of the whole column, up to 20, let one odd value widen a column: a
-    /// dictionary of 24 columns was 430 characters wide at least.)
+    /// Widths for a grid that may be wider than the window (it scrolls sideways: a CSV file): no word of up to
+    /// <see cref="OverflowWholeWord"/> characters is cut, a column whose typical cell has longer words is that wide,
+    /// and every column is at least <see cref="OverflowMinColumnWidth"/> (or its whole text); what is left of the
+    /// window's width is shared as usual, and a table whose minimum widths do not fit is wider than the window.
     /// </summary>
     private static int[] Overflowing(IReadOnlyList<ColumnText> columns, int[] natural, int content, (int Column, int Width)? keep)
     {
         int n = columns.Count;
         var min = Enumerable.Range(0, n)
             .Select(c => Math.Min(natural[c], Math.Max(OverflowMinColumnWidth,
-                Math.Min(Math.Max(columns[c].TypicalWord, columns[c].HeaderWord), OverflowWholeWord)))).ToArray();
+                Math.Max(columns[c].WholeWord, Math.Min(Math.Max(columns[c].TypicalWord, columns[c].HeaderWord), OverflowWholeWord))))).ToArray();
         if (keep is { } k && k.Column >= 0 && k.Column < n) min[k.Column] = Math.Max(min[k.Column], Math.Min(natural[k.Column], k.Width));
         if (min.Sum() >= content) return min;
         var widths = Share(columns, natural, min, content);
@@ -267,14 +271,30 @@ public static class TableWrap
         return widths;
     }
 
+    /// <summary>
+    /// Where the word starting at <paramref name="at"/> ends: at a space, or after a comma or semicolon that has no
+    /// space after it ("lasciato,abandonato" breaks there, not inside a word). Not between digits ("1,572").
+    /// </summary>
+    private static int WordEnd(ReadOnlySpan<char> text, int at)
+    {
+        while (at < text.Length && text[at] != ' ')
+        {
+            char c = text[at++];
+            if (c is ',' or ';' && at < text.Length && text[at] is not (' ' or ',' or ';' or ')' or ']' or '"')
+                && !(at >= 2 && char.IsDigit(text[at - 2]) && char.IsDigit(text[at]))) break;
+        }
+        return at;
+    }
+
     /// <summary>How many lines a cell's line takes, wrapped at <paramref name="width"/> as <see cref="WrapRanges"/> does.</summary>
     private static int WrappedLines(int[] words, int width)
     {
         int lines = 1, column = 0;
         bool empty = true;
-        foreach (int w in words)
+        foreach (int word in words)
         {
-            if (!empty && column + 1 + w <= width) { column += 1 + w; continue; }
+            int w = Math.Abs(word), gap = word < 0 ? 0 : 1;
+            if (!empty && column + gap + w <= width) { column += gap + w; continue; }
             if (!empty) lines++;
             int rest = w;
             while (rest > width) { lines++; rest -= width; } // a long word is cut
@@ -333,7 +353,8 @@ public static class TableWrap
         WrapRanges(text, width).Select(r => text.Substring(r.Start, r.Length)).ToList();
 
     /// <summary>
-    /// Word wrap as ranges of <paramref name="text"/> (so styles can follow the text): lines break at spaces,
+    /// Word wrap as ranges of <paramref name="text"/> (so styles can follow the text): lines break at spaces and after
+    /// commas and semicolons (see <see cref="WordEnd"/>),
     /// the spaces at a break are dropped, a word longer than the width is cut; '\n' (a <c>&lt;br&gt;</c>) always breaks.
     /// </summary>
     public static List<(int Start, int Length)> WrapRanges(string text, int width)
@@ -379,7 +400,7 @@ public static class TableWrap
             }
             if (i == text.Length) break;
             int ws = i;
-            while (i < text.Length && text[i] != ' ') i++;
+            i = WordEnd(text, i);
             int we = i;
             int ww = TextWidth.Of(text.AsSpan(ws, we - ws));
             if (lineStart >= 0)

@@ -61,6 +61,7 @@ public partial class MainWindow : Window
         }
         if (settings.WindowMaximized) WindowState = WindowState.Maximized;
         MainGrid.ColumnDefinitions[0].Width = new GridLength(Math.Clamp(settings.SidebarWidth, 120, 800));
+        SetupSidebarButtons();
 
         _textMateRegistry = Warmup.TextMateRegistry();
         _textMate = Editor.InstallTextMate(_textMateRegistry);
@@ -1276,7 +1277,8 @@ public partial class MainWindow : Window
             _settings.WindowX = Position.X;
             _settings.WindowY = Position.Y;
         }
-        _settings.SidebarWidth = MainGrid.ColumnDefinitions[0].ActualWidth;
+        _settings.SidebarCollapsed = SidebarCollapsed;
+        _settings.SidebarWidth = SidebarCollapsed ? _sidebarWidthBeforeHide : MainGrid.ColumnDefinitions[0].ActualWidth;
         SavePreviewSplit();
         SettingsStore.Save(_settings);
         _monitor.Dispose();

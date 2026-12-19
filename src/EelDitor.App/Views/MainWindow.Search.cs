@@ -656,7 +656,9 @@ public partial class MainWindow
 
     private void Highlight(SearchOptions options)
     {
-        _searchHighlighter ??= new SearchHighlighter(Palette.SearchHighlight);
+        _searchHighlighter ??= new SearchHighlighter(Palette.SearchHighlight,
+            (textView, line, start, end) => _markdown is { } md && md.Editor.TextArea.TextView == textView
+                ? md.GridSelection.SourceRects(textView, line, start, end) : null);
         var view = SearchEditor.TextArea.TextView;
         if (!ReferenceEquals(view, _searchHighlightedView))
         {
@@ -690,7 +692,8 @@ public partial class MainWindow
     }
 
     /// <summary>Marks all matches in the visible lines only, so it costs nothing for big files.</summary>
-    private sealed class SearchHighlighter(IBrush brush) : IBackgroundRenderer
+    private sealed class SearchHighlighter(IBrush brush, Func<TextView, int, int, int, List<Avalonia.Rect>?> gridRects)
+        : IBackgroundRenderer
     {
         private IBrush _brush = brush;
 
@@ -714,8 +717,16 @@ public partial class MainWindow
                 foreach (Match m in Regex.Matches(text))
                 {
                     if (m.Length == 0) continue;
-                    builder.AddSegment(textView, new TextSegment { StartOffset = start + m.Index, Length = m.Length });
-                    builder.CloseFigure();
+                    // A table row drawn as a grid is one element: the match is placed in its cells.
+                    var line = doc.GetLineByOffset(start + m.Index);
+                    int at = start + m.Index - line.Offset;
+                    if (gridRects(textView, line.LineNumber, at, at + m.Length) is { } rects)
+                        foreach (var rect in rects) drawingContext.FillRectangle(_brush, rect);
+                    else
+                    {
+                        builder.AddSegment(textView, new TextSegment { StartOffset = start + m.Index, Length = m.Length });
+                        builder.CloseFigure();
+                    }
                     if (++n > 2000) break;
                 }
             }

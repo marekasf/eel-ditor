@@ -446,7 +446,7 @@ public partial class MainWindow
         Add("view.zoomIn", "Menu.View.ZoomIn", () => Zoom(1), ["Ctrl+OemPlus", "Ctrl+Add"]);
         Add("view.zoomOut", "Menu.View.ZoomOut", () => Zoom(-1), ["Ctrl+OemMinus", "Ctrl+Subtract"]);
         Add("view.zoomReset", "Menu.View.ZoomReset", () => Zoom(0), ["Ctrl+D0", "Ctrl+NumPad0"]);
-        Add("view.filter", "Menu.View.FilterFiles", () => { FilterBox.Focus(); FilterBox.SelectAll(); }, ["Ctrl+Shift+P", "Ctrl+Alt+F"]);
+        Add("view.filter", "Menu.View.FilterFiles", () => { if (SidebarCollapsed) ToggleSidebar(); FilterBox.Focus(); FilterBox.SelectAll(); }, ["Ctrl+Shift+P", "Ctrl+Alt+F"]);
         Add("view.goToFile", "Menu.View.GoToFile", () => ShowQuickOpen(), ["Ctrl+P", "Ctrl+Shift+O"]);
         Add("view.nextDoc", "Menu.View.NextDocument", () => CycleVisual(1), ["Ctrl+PageDown"]);
         // Registered after the table commands: in a table Alt+Left/Right move columns, elsewhere they go back/forward.

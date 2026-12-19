@@ -324,6 +324,35 @@ internal sealed class GridTextSelection : IBackgroundRenderer, IDisposable
         }
     }
 
+    /// <summary>
+    /// Where the source text [start, end) of a grid row is drawn, relative to the text view: the shown characters of
+    /// its cells that come from it (none for a delimiter or hidden markup). Null when the line is no grid row.
+    /// </summary>
+    internal List<Rect>? SourceRects(TextView textView, int lineNumber, int start, int end)
+    {
+        if (!_view.TablesAsGrid) return null;
+        var visual = textView.GetVisualLine(lineNumber);
+        if (RowElement(visual) is not { } el) return null;
+        var rects = new List<Rect>();
+        if (TableOf(lineNumber)?.RowAtLine(lineNumber - 1) is not { Kind: not MdLineKind.TableSeparator } row) return rects;
+        double cw = textView.WideSpaceWidth, lh = textView.DefaultLineHeight;
+        double x0 = visual!.GetVisualPosition(0, VisualYPosition.LineTop).X - textView.ScrollOffset.X;
+        double y0 = visual.VisualTop - textView.ScrollOffset.Y;
+        var documentLine = _view.Document.GetLineByNumber(lineNumber);
+        string text = _view.Document.GetText(documentLine);
+        var render = _view.RenderFor(documentLine);
+        for (int cell = 0; cell < row.Cells.Count; cell++)
+        {
+            var map = TableWrap.ShownToSource(text, row.Cells[cell], render);
+            int from = map.FindIndex(i => i >= start && i < end);
+            if (from < 0) continue;
+            int to = map.FindLastIndex(i => i >= start && i < end) + 1;
+            foreach (var (column, line, width) in el.Spans(cell, from, to))
+                rects.Add(new Rect(x0 + column * cw, y0 + line * lh, Math.Max(width, 1) * cw, lh));
+        }
+        return rects;
+    }
+
     public KnownLayer Layer => KnownLayer.Selection;
 
     public void Draw(TextView textView, DrawingContext drawingContext)

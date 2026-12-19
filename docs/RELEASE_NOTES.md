@@ -1,5 +1,11 @@
 # Release notes
 
+## Unreleased
+
+- **NEW:** The side panel (open files, Git, map) collapses to a strip at the left edge with the « button, to show your screen without your file names; » brings it back.
+- **CHANGED:** CSV files: words of up to 15 characters (was 12) are kept whole, and lines in a cell break after a comma or semicolon rather than inside a word.
+- **FIXED:** Search matches were not marked in tables drawn as grids.
+
 ## 1.1.1
 
 - **FIXED:** Scrolling a large CSV table is much faster, and the scrollbar reaches its real length in seconds instead of minutes.

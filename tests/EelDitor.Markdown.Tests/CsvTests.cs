@@ -80,15 +80,27 @@ public class CsvTests
         Assert.Equal([new Padding(2, 1, ' '), new Padding(5, 1, ' ')], doc.GetLine(2).Paddings);
     }
 
+    /// <summary>One long word among many short cells was cut: the width followed the typical cell only.</summary>
+    [Fact]
+    public void AGridThatMayBeWiderThanTheWindow_CutsNoWordOfUpTo15Characters()
+    {
+        var rows = string.Join("", Enumerable.Repeat("\nab,cd", 100));
+        var source = new StringLineSource("a,b" + rows + "\ncommunicatione,https://example.org/a/long/address");
+        var doc = CsvDocument.Parse(source, ',', null, out _);
+        var columns = TableWrap.ColumnTexts(doc.Tables[0], source, doc.GetLine);
+        // A word over 15 characters (the URL) does not widen its column.
+        Assert.Equal([14, 6], TableWrap.ColumnWidths(columns, 10, mayOverflow: true));
+    }
+
     [Fact]
     public void AGridThatMayBeWiderThanTheWindow_KeepsWholeWords()
     {
         // Three columns of long words in a narrow window: fitted, words are cut to 4 cells; a CSV grid scrolls
-        // sideways instead, so each column keeps its words (up to 12 cells) and at least 6 (or its whole text).
+        // sideways instead, so each column keeps its words (up to 15 cells) and at least 6 (or its whole text).
         var source = new StringLineSource("Name,Description,Kind\nKowalski,international cooperation,x\nNowak,abcdefghijklmnopqrstuvwxyz long,y");
         var doc = CsvDocument.Parse(source, ',', null, out _);
         var columns = TableWrap.ColumnTexts(doc.Tables[0], source, doc.GetLine);
-        Assert.Equal([8, 12, 4], TableWrap.ColumnWidths(columns, 30, mayOverflow: true));
+        Assert.Equal([8, 15, 4], TableWrap.ColumnWidths(columns, 30, mayOverflow: true));
         Assert.True(TableWrap.ColumnWidths(columns, 30).Sum() <= 30 - 10);
     }
 

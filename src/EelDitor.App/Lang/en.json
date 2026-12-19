@@ -479,6 +479,8 @@
   "Folder.NothingOpened": "No file of the folder {0} was opened.",
   "Folder.Opened": "Opened files from the folder {1}: {0}.",
   "Side.Map": "Map",
+  "Side.Collapse": "Collapse the side panel",
+  "Side.Expand": "Expand the side panel",
   "Status.Chord": "{0} was pressed, waiting for the second key…",
   "Status.Copied": "Copied to clipboard.",
   "Status.Length": "Length: {0}   Lines: {1}",

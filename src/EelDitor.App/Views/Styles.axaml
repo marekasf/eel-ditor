@@ -189,6 +189,13 @@
     <Setter Property="Foreground" Value="{DynamicResource GitConflictBrush}" />
   </Style>
 
+  <Style Selector="Button.sideToggle">
+    <Setter Property="Margin" Value="2,3" />
+    <Setter Property="Padding" Value="6,0" />
+    <Setter Property="MinHeight" Value="22" />
+    <Setter Property="FontSize" Value="16" />
+  </Style>
+
   <Style Selector="ScrollViewer">
     <Setter Property="AllowAutoHide" Value="False" />
   </Style>

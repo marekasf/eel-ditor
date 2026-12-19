@@ -479,6 +479,8 @@
   "Folder.NothingOpened": "Nijedin fajl iz kataloga {0} ne byl otvorjeny.",
   "Folder.Opened": "Otvorjene fajly iz kataloga {1}: {0}.",
   "Side.Map": "Karta",
+  "Side.Collapse": "Skryj bočny panel",
+  "Side.Expand": "Pokaži bočny panel",
   "Status.Chord": "Natisknuto {0}, čekam na drugu klavišu…",
   "Status.Copied": "Kopijovano v bufer.",
   "Status.Length": "Dolžina: {0}   Redky: {1}",

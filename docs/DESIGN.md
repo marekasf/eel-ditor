@@ -652,13 +652,12 @@ Markdown applies in CSV (styles, lists, typing rules); Enter in the cell editor 
 A CSV file is **always a grid** and its lines never wrap (a record is a line): a table wider than the window scrolls
 sideways instead of being cut off at the window's edge (with word wrap on, a grid cannot scroll sideways). Word wrap
 (Alt+Z) chooses for it whether the columns share the window's width (their text wraps in the cells) or have their
-full width. Sharing the width, a CSV grid may still be wider than the window (it scrolls): a column keeps the
-words of its typical cell (95 of 100 cells have no longer word) and the parts of its header's words (split after a
-hyphen: `keyboard-` / `intensity`), up to 12 cells, and is at least 6 wide (or its whole text), so words are rarely
-cut into pieces to squeeze every column into view (4 cells, the minimum of a Markdown grid, which cannot scroll, made
-unreadable columns). Not the longest word of the column: one odd value ("not a number" among small numbers, a URL
-among titles) widened the whole column, and with a limit of 20 a 24-column dictionary needed 430 characters, more than
-a 3440 px screen. A word longer than its cell is cut after a hyphen when one is in reach (Markdown grids too).
+full width. Sharing the width, a CSV grid may still be wider than the window (it scrolls): no word of up to 15
+characters is ever cut (user's decision; keeping only the words of the typical cell, 95 of 100, still cut a single
+"communicatione" among short values), a column whose typical cell has a longer word is 15 wide, and every column is
+at least 6 wide (or its whole text). The minimum of a Markdown grid, which cannot scroll, is 4 cells, which made
+unreadable columns here. One longer value (a URL among titles) does not widen its column: with a limit of 20 and the
+longest word counted, a 24-column dictionary needed 430 characters, more than a 3440 px screen. A word longer than its cell is cut after a hyphen when one is in reach (Markdown grids too).
 Opening a large file (12 000 records × 24 columns) is kept quick: the text of the columns is read once per model
 (not again when the width changes as the window opens), the padding after delimiters is added in the alignment pass,
 and plain characters are counted without a Unicode lookup. A double click on any cell edits it; the header row is underlined with `+===+` (it draws the line itself,
@@ -676,6 +675,8 @@ in its extra fields is left for its author, since only they know where that text
 (a title, notes) are not moved out of the table: a CSV file has no "outside", so that could only delete them. A quoted
 field that does not end on its line (several lines, or a missing quote) shows the file as text, and the bar names that
 line with *Go to the line*.
+Lines of a cell break at spaces and after a comma or semicolon (not between digits), so a list written without
+spaces is not cut inside its words.
 
 **Alt+Q / long-line wrap never touch tables.** Long table rows are left long; with word wrap on they are shown as a grid.
 
@@ -1145,6 +1146,14 @@ device-independent pixels along that axis.
 
 ---
 
+**The side panel collapses to a strip at the left edge** («, », Ctrl+Shift+B), and stays so after a restart.
+**Why:** to show something on one's screen without the names of one's files.
+
+**Search matches are marked inside grid cells** too (a grid row is one element, which the editor's own marking cannot
+take apart). A CSV file's delimiters are found but not shown: they are the grid's borders.
+
+---
+
 ## 11. Performance and startup
 
 - A local edit in plain text or inside a fenced code block keeps the Markdown model and redraws only the edited
@@ -1169,6 +1178,11 @@ device-independent pixels along that axis.
   while a scrollbar thumb is held.
 - **A dragged scrollbar thumb is placed from the pointer's position** (`ScrollThumbDrag`), not by adding up
   movements as Avalonia does: with slow frames the thumb drifted away from the pointer.
+
+---
+
+**macOS package** (`build-macos.ps1`): an `.app` in a `.tar.gz`, built on Windows. **Why this form:** a `.dmg`, a
+Developer ID signature and notarization need a Mac and an Apple account. Untested on a Mac so far.
 
 ---
 

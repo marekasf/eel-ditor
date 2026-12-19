@@ -57,6 +57,12 @@
     <!-- Comparison: the current line of both sides, across the whole window width. -->
     <Border x:Name="DiffLineHost" DockPanel.Dock="Bottom" IsVisible="False" Background="{DynamicResource EditorBrush}" />
 
+    <!-- The collapsed side panel: a strip at the left edge that shows none of the file names. -->
+    <Border x:Name="SideStrip" DockPanel.Dock="Left" IsVisible="False" Background="{DynamicResource PanelBrush}"
+            BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,1,0">
+      <Button x:Name="SideExpand" Classes="tool sideToggle" Content="»" VerticalAlignment="Top" />
+    </Border>
+
     <Grid x:Name="MainGrid" ColumnDefinitions="260,4,*">
       <!-- Sidebar: open files (grouped by directory) with the document map, and the git changes tab -->
       <TabControl x:Name="SideTabs" Classes="side" Padding="0">
@@ -122,6 +128,8 @@
           <Border x:Name="MapHost" />
         </TabItem>
       </TabControl>
+
+      <Button x:Name="SideCollapse" Classes="tool sideToggle" Content="«" HorizontalAlignment="Right" VerticalAlignment="Top" />
 
       <GridSplitter Grid.Column="1" Background="{DynamicResource BorderSubtleBrush}" ResizeDirection="Columns" />
 

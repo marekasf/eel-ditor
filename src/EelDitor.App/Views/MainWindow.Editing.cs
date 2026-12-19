@@ -439,6 +439,28 @@ public partial class MainWindow
         else col.Width = new GridLength(_sidebarWidthBeforeHide);
     }
 
+    private bool SidebarCollapsed => MainGrid.ColumnDefinitions[0].Width.Value == 0;
+
+    private void SetupSidebarButtons()
+    {
+        var col = MainGrid.ColumnDefinitions[0];
+        _sidebarWidthBeforeHide = col.Width.Value;
+        ToolTip.SetTip(SideCollapse, Loc.T("Side.Collapse") + " (Ctrl+Shift+B)");
+        ToolTip.SetTip(SideExpand, Loc.T("Side.Expand") + " (Ctrl+Shift+B)");
+        SideCollapse.Click += (_, _) => { ToggleSidebar(); Editor.TextArea.Focus(); };
+        SideExpand.Click += (_, _) => { ToggleSidebar(); Editor.TextArea.Focus(); };
+        // Also when the menu, the keyboard or the splitter changes the width.
+        col.PropertyChanged += (_, e) => { if (e.Property == ColumnDefinition.WidthProperty) ShowSidebarButtons(); };
+        if (_settings.SidebarCollapsed) col.Width = new GridLength(0);
+        ShowSidebarButtons();
+    }
+
+    private void ShowSidebarButtons()
+    {
+        SideStrip.IsVisible = SidebarCollapsed;
+        SideCollapse.IsVisible = !SidebarCollapsed;
+    }
+
     private void Zoom(int step)
     {
         Editor.FontSize = step == 0 ? 13 : Math.Clamp(Editor.FontSize + step, 6, 48);

@@ -53,6 +53,8 @@ public sealed class AppSettings
     public int LargeFileThresholdMb { get; set; } = 10;
 
     public double SidebarWidth { get; set; } = 260;
+    /// <summary>The side panel is collapsed to a strip at the left edge.</summary>
+    public bool SidebarCollapsed { get; set; }
     /// <summary>The HTML / Markdown preview on the right of the text, and its width.</summary>
     public bool PreviewVisible { get; set; }
     public bool SplitStacked { get; set; }

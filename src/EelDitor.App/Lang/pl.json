@@ -479,6 +479,8 @@
   "Folder.NothingOpened": "Z katalogu {0} nie otwarto żadnego pliku.",
   "Folder.Opened": "Otwarto pliki z katalogu {1}: {0}.",
   "Side.Map": "Mapa",
+  "Side.Collapse": "Zwiń panel boczny",
+  "Side.Expand": "Rozwiń panel boczny",
   "Status.Chord": "Wciśnięto {0}, czekam na drugi klawisz…",
   "Status.Copied": "Skopiowano do schowka.",
   "Status.Length": "Długość: {0}   Linie: {1}",
