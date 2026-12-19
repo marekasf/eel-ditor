@@ -1,7 +1,8 @@
 # Release notes
 
-## Unreleased
+## 1.1.2
 
+- **NEW:** A first package for macOS (Apple silicon and Intel), not yet tested on a Mac and not signed: macOS asks you to allow it the first time (see `README.txt` in the package).
 - **NEW:** The side panel (open files, Git, map) collapses to a strip at the left edge with the « button, to show your screen without your file names; » brings it back.
 - **CHANGED:** CSV files: words of up to 15 characters (was 12) are kept whole, and lines in a cell break after a comma or semicolon rather than inside a word.
 - **FIXED:** Search matches were not marked in tables drawn as grids.
