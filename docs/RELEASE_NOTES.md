@@ -1,6 +1,6 @@
 # Release notes
 
-## Unreleased
+## 1.1.1
 
 - **FIXED:** Scrolling a large CSV table is much faster, and the scrollbar reaches its real length in seconds instead of minutes.
 - **FIXED:** A dragged scrollbar thumb stays under the mouse pointer.
