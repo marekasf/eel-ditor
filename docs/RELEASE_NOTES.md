@@ -2,9 +2,10 @@
 
 ## Unreleased
 
+- **CHANGED:** On macOS and Linux a deleted file goes to the Trash, as on Windows to the Recycle Bin (it was deleted for good). Marking a document confidential there says that its backups are not encrypted (only on Windows).
 - **FIXED:** On macOS the app went down as it opened when the user name was long (reported by a macOS user).
 - **FIXED:** On macOS Option with a letter (ż, ć in the Polish layout) ran a shortcut instead of typing the letter.
-- **FIXED:** While a table cell is edited, Cut works from the menu and the toolbar, Undo and Redo act on the cell and keep it open (Undo closed the cell and undid the whole edit), and a cell taller than the window can be scrolled through without the edit ending.
+- **FIXED:** While a table cell is edited, Cut works from the menu and the toolbar, Undo and Redo act on the cell and keep it open (Undo closed the cell and undid the whole edit), and scrolling no longer ends the edit (typing brings the cell back into view); opening the special characters keeps the cell open and types into it.
 - **FIXED:** Shortcuts such as Ctrl+D, Ctrl+L or Alt+Up pressed in the find box (or another text box) changed the document behind it, and the line commands (duplicate, delete, move lines, comment, upper/lower case) changed a read-only document.
 - **FIXED:** Building on macOS or Linux left out the translations and the syntax colours; running from source works with a newer .NET than 10.
 - **FIXED:** Going through the results of Find all or Find in files (F4, or scrolling the list) with thousands of hits could break the drawing of the whole window (text over text in the editor and in the results), and the app could then go down.

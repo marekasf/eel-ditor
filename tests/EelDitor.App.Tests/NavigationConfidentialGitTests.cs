@@ -134,6 +134,41 @@ public class NavigationConfidentialGitTests
     }
 
     [AvaloniaFact]
+    public void MarkingAConfidentialDocument_WhereBackupsAreNotEncrypted_SaysSo()
+    {
+        // After a macOS user's report: on macOS and Linux backups are plain text, so hidden on screen is not hidden on
+        // disk; marking a document confidential says so. On Windows (encrypted backups) nothing is asked.
+        var (w, docs) = Open(("secret.md", "PIN 1234"), ("other.md", "x"));
+        var shown = new List<string>();
+        void Opened(Window dialog) => Dispatcher.UIThread.Post(() =>
+        {
+            shown.Add(string.Join("\n", dialog.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text)));
+            dialog.Close();
+        });
+        Dialogs.DialogOpened += Opened;
+        try
+        {
+            MainWindow.BackupsEncryptedForTests = true;
+            w.SetConfidential(docs[0], true);
+            Settle();
+            Assert.Empty(shown);
+            MainWindow.BackupsEncryptedForTests = false;
+            w.SetConfidential(docs[1], true);
+            Settle();
+            Assert.Contains(Loc.T("Panel.ConfidentialNotEncrypted"), Assert.Single(shown));
+            w.SetConfidential(docs[1], false); // unmarking asks nothing
+            Settle();
+            Assert.Single(shown);
+        }
+        finally
+        {
+            Dialogs.DialogOpened -= Opened;
+            MainWindow.BackupsEncryptedForTests = null;
+        }
+        w.Close();
+    }
+
+    [AvaloniaFact]
     public void AConfidentialDocument_IsCovered_AndShownAgainByTheLinkOrByOpenFiles()
     {
         var (w, docs) = Open(("secret.md", "PIN 1234"), ("other.md", "x"));

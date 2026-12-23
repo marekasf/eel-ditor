@@ -53,6 +53,7 @@ public class HostileFileTests
     [AvaloniaFact]
     public void AnImageOnAnotherComputer_IsNotLoaded_ButOneOnTheDocumentsOwnShareIs()
     {
+        if (!OperatingSystem.IsWindows()) return; // paths of another computer (\\server\share) are Windows' own
         Assert.True(ImageCache.ElsewhereOnTheNetwork(@"\\attacker\share\x.png", @"C:\docs"));
         Assert.True(ImageCache.ElsewhereOnTheNetwork(@"\\attacker\share\x.png", @"\\server\share\docs"));
         Assert.False(ImageCache.ElsewhereOnTheNetwork(@"\\server\share\img\x.png", @"\\server\share\docs"));
@@ -65,6 +66,7 @@ public class HostileFileTests
     [AvaloniaFact]
     public void ALinkToAnotherComputer_IsOpenedOnlyAfterAQuestion()
     {
+        if (!OperatingSystem.IsWindows()) return; // paths of another computer (\\server\share) are Windows' own
         EelDitor.App.Services.SettingsStore.UseDirectory(TestDirs.New());
         string dir = TestDirs.New();
         Directory.CreateDirectory(dir);

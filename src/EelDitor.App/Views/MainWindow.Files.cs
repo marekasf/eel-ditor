@@ -452,7 +452,7 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// Deletes files from disk after a question (into the Recycle Bin where there is one): the open files' and the Git
+    /// Deletes files from disk after a question (into the Recycle Bin or the Trash where there is one): the open files' and the Git
     /// tab's menu. An open one is closed first, its unsaved changes with it (the question says so).
     /// </summary>
     internal async Task<bool> DeleteFilesAsync(IReadOnlyList<string> paths)
@@ -461,7 +461,7 @@ public partial class MainWindow
         if (paths.Count == 0) return false;
         string names = string.Join(Environment.NewLine, paths.Take(10).Select(Path.GetFileName)) + (paths.Count > 10 ? Environment.NewLine + "…" : "");
         bool unsaved = paths.Any(p => _files.FindByPath(p) is { IsDirty: true });
-        string question = Loc.T(RecycleBin.Available ? "Panel.DeleteAsk" : "Panel.DeleteForGoodAsk", names)
+        string question = Loc.T(!RecycleBin.Available ? "Panel.DeleteForGoodAsk" : OperatingSystem.IsWindows() ? "Panel.DeleteAsk" : "Panel.DeleteAskTrash", names)
             + (unsaved ? Environment.NewLine + Environment.NewLine + Loc.T("Panel.DeleteUnsaved") : "");
         if (await Dialogs.Ask(this, Loc.T("Panel.DeleteFile"), question, Loc.T("Panel.Delete"), Loc.T("Button.Cancel")) != 0) return false;
         bool any = false;

@@ -112,6 +112,31 @@ public class ReviewToolsTests
         Assert.Equal(GitLogWindow.DefaultTextSize, log.TextSize); // without the main window: no settings, the default
     }
 
+    [Fact]
+    public void OnLinux_ADeletedFile_GoesToTheTrash_WhereFileManagersFindIt()
+    {
+        // Reported by a macOS user: on macOS and Linux deleting a file erased it for good. Without gio, Linux gets the
+        // freedesktop.org Trash: the file in files/, where it came from and when in info/NAME.trashinfo.
+        Assert.True(RecycleBin.Available);
+        string dir = NewDir(), trash = Path.Combine(NewDir(), "Trash");
+        string path = Path.Combine(dir, "my notes.md");
+        File.WriteAllText(path, "one");
+        var when = new DateTime(2026, 12, 23, 21, 5, 7);
+        RecycleBin.MoveToTrash(path, trash, when);
+        Assert.False(File.Exists(path));
+        Assert.Equal("one", File.ReadAllText(Path.Combine(trash, "files", "my notes.md")));
+        string info = File.ReadAllText(Path.Combine(trash, "info", "my notes.md.trashinfo"));
+        Assert.StartsWith("[Trash Info]\nPath=", info);
+        Assert.Contains("/my%20notes.md\n", info);
+        Assert.EndsWith("\nDeletionDate=2026-12-23T21:05:07\n", info);
+        // A second file of the same name does not overwrite the first.
+        File.WriteAllText(path, "two");
+        RecycleBin.MoveToTrash(path, trash, when);
+        Assert.Equal("one", File.ReadAllText(Path.Combine(trash, "files", "my notes.md")));
+        Assert.Equal("two", File.ReadAllText(Path.Combine(trash, "files", "my notes.2.md")));
+        Assert.True(File.Exists(Path.Combine(trash, "info", "my notes.2.md.trashinfo")));
+    }
+
     [AvaloniaFact]
     public async Task DeletingAnOpenFile_AsksClosesItAndRemovesItFromDisk()
     {

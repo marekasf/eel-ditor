@@ -138,6 +138,7 @@ public class TableCellFeedbackTests
     public void ACellTallerThanTheView_StaysEditedWhileItIsScrolledThrough()
     {
         // Reported by a user: scrolling a tall cell closed its editor as soon as the cell's first line left the view.
+        // Scrolling never ends the edit (user's decision): typing brings the row back.
         string tall = string.Join("<br>", Enumerable.Range(0, 120).Select(i => "line" + i));
         var (w, _) = Open("| A | B |\n|---|---|\n| before | x |\n| " + tall + " | y |\n"
             + string.Concat(Enumerable.Range(0, 80).Select(i => $"| after{i} | z |\n")));
@@ -154,7 +155,13 @@ public class TableCellFeedbackTests
             Assert.Same(cell, w.CellEditor);
             w.Editor.SetVerticalOffset(bottom + 10); // the whole cell above the view
             Settle();
-            Assert.Null(w.CellEditor);
+            Assert.Same(cell, w.CellEditor);
+            Assert.True(cell.TextArea.IsFocused);
+            cell.TextArea.PerformTextInput("!");
+            Settle();
+            Assert.Same(cell, w.CellEditor);
+            Assert.True(tv.ScrollOffset.Y < bottom, "typing brought the row back");
+            Assert.InRange(cell.TranslatePoint(default, tv)!.Value.Y, -bottom, tv.Bounds.Height);
         }
         finally { w.Close(); }
     }
@@ -162,7 +169,7 @@ public class TableCellFeedbackTests
     [AvaloniaTheory]
     [InlineData(false)]
     [InlineData(true)]
-    public void Wheel_MovesTheDocumentUntilTheEditedRowLeavesTheViewport(bool overCell)
+    public void Wheel_MovesTheDocument_AndTheEditorWithItsRow_AlsoOutOfTheViewport(bool overCell)
     {
         string rows = string.Concat(Enumerable.Range(0, 100).Select(i => $"| item{i} | x |\n"));
         var (w, doc) = Open("| A | B |\n|---|---|\n" + rows);
@@ -191,13 +198,15 @@ public class TableCellFeedbackTests
             var now = tv.PointToClient(cell.PointToScreen(default));
             Assert.InRange(Math.Abs(start.Y - now.Y - delta), 0, 2);
             cell.TextArea.PerformTextInput("!");
-            for (int i = 0; i < 20 && w.CellEditor is not null; i++)
+            for (int i = 0; i < 20; i++)
             {
                 w.MouseWheel(wheel, new Vector(0, -1));
                 Settle();
             }
-            Assert.Null(w.CellEditor);
-            Assert.True(w.Editor.TextArea.IsFocused);
+            // The row is out of the view, and the edit goes on (user's decision: scrolling does not end it).
+            Assert.True(tv.GetVisualTopByDocumentLine(row + 1) < tv.ScrollOffset.Y);
+            Assert.Same(cell, w.CellEditor);
+            Assert.True(cell.TextArea.IsFocused);
             Assert.Contains("!", Line(doc, row));
             doc.Document.UndoStack.MarkAsOriginalFile();
         }
@@ -736,6 +745,34 @@ public class TableCellFeedbackTests
         w.InsertCharacter("→");
         Assert.Equal("a→b\n", doc.Document.Text);
         Assert.True(w.CommandCanExecute("edit.specialChar"));
+    }
+
+    [AvaloniaFact]
+    public void SpecialCharacters_OpenedWhileACellIsEdited_KeepTheCellOpen_AndTypeIntoIt()
+    {
+        // Reported by a user: opening the special characters closed the cell being edited.
+        var (w, doc) = Open("| A | B |\n|---|---|\n| ab | x |\n");
+        try
+        {
+            w.EditTableCell(3, 0, 1);
+            Settle();
+            var cell = Assert.IsAssignableFrom<AvaloniaEdit.TextEditor>(w.CellEditor);
+            w.RunCommand("edit.specialChar");
+            Settle();
+            Assert.Same(cell, w.CellEditor);
+            w.InsertCharacter("→");
+            Settle();
+            Assert.Same(cell, w.CellEditor);
+            Assert.Equal("a→b", cell.Text);
+            Assert.Contains("| a→b | x |", doc.Document.Text);
+            var chars = w.OwnedWindows.OfType<EelDitor.App.Views.SpecialCharacters>().Single();
+            chars.Close();
+            Settle();
+            Assert.Same(cell, w.CellEditor);
+            Assert.True(cell.TextArea.IsFocused);
+            doc.Document.UndoStack.MarkAsOriginalFile();
+        }
+        finally { w.Close(); }
     }
 
     [AvaloniaFact]

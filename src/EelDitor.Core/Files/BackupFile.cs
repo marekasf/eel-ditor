@@ -59,6 +59,10 @@ public static class BackupFile
     public const string Extension = ".eelbak";
     private const byte Version = 1;
     private const byte Plain = 0, ProtectedForUser = 1;
+
+    /// <summary>Whether backups are written encrypted for the user (DPAPI, Windows only); elsewhere they are plain text.</summary>
+    public static bool Encrypted => OperatingSystem.IsWindows();
+
     private static ReadOnlySpan<byte> Magic => "EELBAK"u8;
 
     /// <summary>Creates the folder; on Linux and macOS only its owner may enter it (Windows: the profile's own ACL).</summary>

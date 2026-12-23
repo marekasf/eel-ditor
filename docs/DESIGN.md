@@ -118,7 +118,8 @@ test builds away from the running app's folder.
     on Linux; with `EELDITOR_CONFIG_DIR`, `backup` inside it. **Not** `%APPDATA%`, where the settings are: the
     roaming profile is copied to a server in domains with roaming profiles. **Not** next to the file
     (`x.md.bak`): that is where OneDrive, Dropbox and git look, the same reason as for shadow files in §7.
-  - **Encrypted on Windows** with DPAPI for the current user (crypt32 called directly, no package): an
+  - **Encrypted on Windows only** (macOS and Linux: plain text in the owner's folder; marking a document
+    confidential there says so, user's decision) with DPAPI for the current user (crypt32 called directly, no package): an
     administrator, another account, or the disk read in another computer cannot read the backups; it costs
     milliseconds. After an administrator resets the user's password the key is gone: such a backup is renamed
     `.unreadable` and logged, and the program goes on. Only a damaged or undecryptable backup is: one that cannot
@@ -635,10 +636,11 @@ more text shrank it (a search over many tables found it often).
   click, so such a click only closed the editor and the style went to the whole cell. A menu's items are in a popup of
   their own, whose clicks reach the window too.) The cell editor is a child of a clipped canvas above the document.
   Opening or dismissing it from a pointer event is deferred until the event has finished routing. Caret requests
-  adjust the scroll offset after input. Document scrolling moves the editor with its cell and ends the edit when
-  the whole row leaves the viewport (a cell taller than the view is scrolled through while edited; it closed as soon
-  as its first line left the view, user's report). The mouse wheel always scrolls the document, including over the cell
-  editor. Leaving the window also ends the edit.
+  adjust the scroll offset after input. **Scrolling never ends the edit** (user's decision: a tall cell closed as soon
+  as its first line left the view): the editor moves with its row, out of sight with it (still focused), and typing or
+  moving the caret in it brings the row back. The mouse wheel always scrolls the document, including over the cell
+  editor. Leaving the window also ends the edit, but not for a window of its own (special characters, which types into
+  the cell; opening it closed the cell, user's report).
 - **A style over a `<br>`** (`==one<br>two==`) is one span in the row, but in the cell editor a span cannot cross a
   line break and its markers showed. The editor gets the style closed and opened again around the break
   (`==one==` / `==two==`), and saving joins it back where those markers are still as made, so the row is written as
@@ -1052,8 +1054,9 @@ diff-friendly mode.
   TortoiseGit: they are the submodule's business, not this repository's. A submodule with another commit or changed
   tracked files is still listed.
 - **Delete** (Git tab's file lists and the open files' menu): after a question naming the files (and warning about
-  unsaved changes) an open file is closed and the file goes to the Recycle Bin (Windows; elsewhere deleted for good,
-  and the question says so). An untracked file had no other way out of the Git tab's list.
+  unsaved changes) an open file is closed and the file goes to the Recycle Bin (Windows) or the Trash (macOS:
+  NSFileManager; Linux: `gio trash`, else the freedesktop.org Trash in `~/.local/share/Trash`); on another system it
+  is deleted for good, and the question says so. macOS and Linux deleted for good before (a macOS user's report). An untracked file had no other way out of the Git tab's list.
 - **A file changed on disk while edited: "Merge"** (next to reload / compare / reject the changes on disk) is a three-way merge of the
   text the edits started from (`EditorDocument.BaseText`: as opened, saved or reloaded), the editor's text and the
   file. **Why the base:** with two versions only, a line present in one could be added there or deleted in the other.

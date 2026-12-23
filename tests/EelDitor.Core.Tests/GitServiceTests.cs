@@ -96,6 +96,7 @@ public sealed class GitServiceTests : IDisposable
     [InlineData("core.worktree", "file://nonexistent.invalid/share/tree")]
     public async Task ARepositoryWhoseSettingsNameAnotherComputer_IsNotRunGitIn(string key, string value)
     {
+        if (!OperatingSystem.IsWindows()) return; // paths of another computer (\\server\share) are Windows' own
         if (!GitService.IsAvailable) return;
         await InitRepoAsync();
         // Git would connect to that computer at the first status, and Windows offer it the user's sign-in.
@@ -113,6 +114,7 @@ public sealed class GitServiceTests : IDisposable
     [Fact]
     public async Task AWorktreeWhoseGitFileNamesAnotherComputer_IsNotRunGitIn()
     {
+        if (!OperatingSystem.IsWindows()) return; // paths of another computer (\\server\share) are Windows' own
         if (!GitService.IsAvailable) return;
         File.WriteAllText(Path.Combine(_root, ".git"), @"gitdir: \\nonexistent.invalid\share\repo.git" + "\n");
         var r = await GitService.Run(_root, ["status"], CancellationToken.None);

@@ -515,7 +515,12 @@ public partial class MainWindow
     {
         if (_specialCharacters is { } open) { open.Activate(); return; }
         var window = _specialCharacters = new SpecialCharacters(InsertCharacter, _settings.RecentCharacters, Editor.FontFamily);
-        window.Closed += (_, _) => { _specialCharacters = null; Editor.Focus(); };
+        window.Closed += (_, _) =>
+        {
+            _specialCharacters = null;
+            if (CellEditor is { } cell) cell.TextArea.Focus(); // back to the cell being edited
+            else Editor.Focus();
+        };
         window.Show(this);
     }
 

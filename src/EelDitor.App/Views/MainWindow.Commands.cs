@@ -135,7 +135,7 @@ public partial class MainWindow
     /// <summary>Commands that apply to the cell editor's text while a table cell is edited (from the menu or toolbar).</summary>
     private static readonly HashSet<string> CellEditorCommands =
         ["md.bold", "md.italic", "md.strike", "md.code", "md.highlight", "md.sub", "md.sup", "md.clearFormat",
-            "edit.cut", "edit.copy", "edit.paste", "edit.selectAll", "edit.undo", "edit.redo", "view.whitespace", "view.eol", "view.allChars",
+            "edit.cut", "edit.copy", "edit.paste", "edit.selectAll", "edit.undo", "edit.redo", "edit.specialChar", "view.whitespace", "view.eol", "view.allChars",
             // Saving keeps the cell being edited open (its text is written into the row first).
             "file.save", "file.saveAll"];
 

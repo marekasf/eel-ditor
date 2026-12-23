@@ -127,8 +127,12 @@ public partial class MainWindow
                 if (ReferenceEquals(_cellEditorHost, host)) CloseCellEditor();
             }, DispatcherPriority.Input);
         }, RoutingStrategies.Tunnel, handledEventsToo: true);
-        // Leaving the window ends the edit, just like clicking outside the cell.
-        Deactivated += (_, _) => Dispatcher.UIThread.Post(() => { if (!IsActive) CloseCellEditor(); });
+        // Leaving the window ends the edit, just like clicking outside the cell; a window of its own (special
+        // characters, which types into the cell) does not (user's report: it closed the cell).
+        Deactivated += (_, _) => Dispatcher.UIThread.Post(() =>
+        {
+            if (!IsActive && !OwnedWindows.Any(w => w.IsActive)) CloseCellEditor();
+        });
     }
 
     private void RevealGridRow(int lineNumber)
@@ -423,7 +427,7 @@ public partial class MainWindow
         // Update the column and the popup in the same input turn, before Avalonia lays out the inserted text.
         if (inPlace) editor.TextChanged += (_, _) => Live();
 
-        bool positionPosted = false;
+        bool positionPosted = false, outOfSight = false;
         EventHandler scrolled = (_, _) =>
         {
             if (!IsOpen() || positionPosted) return;
@@ -432,21 +436,33 @@ public partial class MainWindow
             {
                 positionPosted = false;
                 if (!IsOpen()) return;
-                // Closed only when the whole row has left the view: a cell taller than the view is scrolled through
-                // while it is edited (user's report: its first line scrolled out of view closed it; the cell's
-                // rectangle is its first line only).
+                // Scrolling never ends the edit (user's decision: a tall cell closed as soon as its first line left the
+                // view). The editor moves with its row; a row out of the view takes it out of sight too, and typing or
+                // moving the caret in it brings the row back.
                 var document = mainView.Document;
                 double rowTop = mainView.GetVisualTopByDocumentLine(lineNumber) - mainView.ScrollOffset.Y;
                 double rowBottom = (lineNumber < document.LineCount ? mainView.GetVisualTopByDocumentLine(lineNumber + 1) : mainView.DocumentHeight)
                     - mainView.ScrollOffset.Y;
-                if (view.CellRect(lineNumber, cellIndex) is { } current
-                    && rowBottom > 0 && rowTop < mainView.Bounds.Height
-                    && current.Right > 0 && current.X < mainView.Bounds.Width)
+                if (rowBottom > 0 && rowTop < mainView.Bounds.Height && view.CellRect(lineNumber, cellIndex) is { } current)
+                {
+                    outOfSight = false;
                     PositionHost(current);
-                else CloseCellEditor();
+                }
+                else
+                {
+                    outOfSight = true;
+                    Canvas.SetLeft(host, -100_000); // in the clipped layer: not seen, still focused
+                    Canvas.SetTop(host, -100_000);
+                }
             }, DispatcherPriority.Background);
         };
         mainView.ScrollOffsetChanged += scrolled;
+        void BringBack(object? sender, EventArgs e)
+        {
+            if (outOfSight && IsOpen()) RevealGridRow(lineNumber);
+        }
+        editor.TextArea.TextEntering += BringBack;
+        editor.TextArea.Caret.PositionChanged += BringBack;
         _cellEditCheckpoint = () =>
         {
             // The text that cannot go into the row stays in the editor with its reason shown; the file is saved without it.

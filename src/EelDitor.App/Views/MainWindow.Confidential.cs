@@ -46,7 +46,14 @@ public partial class MainWindow
         ScheduleSessionSave();
         UpdateConfidentialWatch();
         UpdateConfidentialCover();
+        // Hidden on screen is not hidden on disk: where backups are not encrypted (macOS, Linux) the user is told so
+        // when marking one (user's decision, after a macOS user's report).
+        if (confidential && !(BackupsEncryptedForTests ?? EelDitor.Core.Files.BackupFile.Encrypted))
+            _ = Dialogs.Ask(this, Loc.T("Panel.Confidential"), Loc.T("Panel.ConfidentialNotEncrypted"), Loc.T("Button.Ok"));
     }
+
+    /// <summary>Whether backups are encrypted, as the tests pretend (null: as on this system).</summary>
+    internal static bool? BackupsEncryptedForTests { get; set; }
 
     /// <summary>Watching for idle time and calls only while some document is confidential.</summary>
     private void UpdateConfidentialWatch()
