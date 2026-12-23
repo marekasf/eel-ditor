@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **FIXED:** Going through the results of Find all or Find in files (F4, or scrolling the list) with thousands of hits could break the drawing of the whole window (text over text in the editor and in the results), and the app could then go down.
 - **FIXED:** The HTML preview of a diagram (or picture) taller than the window could not be scrolled to its end. The preview now moves through a tall block as the editor moves through its source lines, and when the editor reaches its end it can scroll on (exactly as far as the rest of the page needs) until the end of the page is in view, also in a short file, and that range follows the window's size at once.
 - **NEW:** Files opened from the Git tab (to see their changes, or with **Preview file**) are only for a look: they are not added to Open files and close when you show another file. Edit one, or choose **Open file** in its menu, to keep it.
 - **NEW:** The Git tab lists the changed files by folder (a tree; a click on a folder folds it), by name or by date, and looks as the Open files tab does.

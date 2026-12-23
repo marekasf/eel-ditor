@@ -78,7 +78,9 @@ public sealed class ResultsPanel : DockPanel
         _list.Background = Brushes.Transparent;
         _list.FontFamily = new FontFamily("Consolas, Menlo, DejaVu Sans Mono, Cascadia Mono, monospace");
         _list.FontSize = 12;
-        _list.ItemTemplate = new FuncDataTemplate<ResultRow>((row, _) => BuildRow(row), supportsRecycling: false);
+        // A container that the list takes back while it scrolls is given no row (null): Avalonia builds the template for it
+        // too. That threw during layout (F4 through thousands of hits), and a frame left half done drew the window as garbage.
+        _list.ItemTemplate = new FuncDataTemplate<ResultRow?>((row, _) => row is null ? new TextBlock() : BuildRow(row), supportsRecycling: false);
         _list.DoubleTapped += (_, _) => Navigate();
         _list.KeyDown += (_, e) => { if (e.Key == Key.Enter) { Navigate(); e.Handled = true; } };
         Children.Add(_list);

@@ -1288,6 +1288,7 @@ Developer ID signature and notarization need a Mac and an Apple account. Unteste
 | On a grid row, `GridTextSelection`'s press handler runs before `MarkdownView`'s and marks the press handled | it leaves a Ctrl+click on a link alone, so the link opens |
 | The scrolling range of a `TextView` cannot be set: it is its private extent, to which it also cuts the offset in `ArrangeOverride` and `MakeVisible` | `TailTextEditor`'s text view implements `IScrollable.Extent` again (the other members map to the inherited explicit ones) and puts the room into the private extent, by reflection, only during those two calls; its measure compares the extent with what it computes itself |
 | TextMate makes a new document's model with the grammar it has and keeps its tokens when the grammar is then set to none | the grammar is set to none before the editor (and the secondary pane) takes another document |
+| A typed `FuncDataTemplate<T>` is built for no item (null) too: a virtualized list gives a container it takes back while it scrolls no item. The search results' template then threw during layout, and since an exception on the UI thread is only logged (so one bug does not take the editor down), the frame left half done drew the window as garbage (text over text) until the app went down | every item template takes null (`FuncDataTemplate<T?>`, an empty control or null) |
 
 ---
 

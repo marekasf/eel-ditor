@@ -438,8 +438,9 @@ public sealed class HistoryPanel : DockPanel
         DockPanel.SetDock(header, Dock.Top);
         Children.Add(header);
 
-        _list.ItemTemplate = new FuncDataTemplate<GitCommit>((c, _) =>
+        _list.ItemTemplate = new FuncDataTemplate<GitCommit?>((c, _) =>
         {
+            if (c is null) return null; // a container taken back while the list scrolls
             var g = new Grid { ColumnDefinitions = new ColumnDefinitions("80,140,160,*") };
             void Cell(string text, int col, bool dim = false, FontFamily? font = null)
             {
