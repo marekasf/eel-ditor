@@ -1,3 +1,4 @@
+using EelDitor.App.Services;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
@@ -59,7 +60,7 @@ public sealed class PlainLinks : DocumentColorizingTransformer
 
     private void OnPointerPressed(object? sender, PointerPressedEventArgs e)
     {
-        if (!_active() || e.KeyModifiers != KeyModifiers.Control || !e.GetCurrentPoint(_editor.TextArea).Properties.IsLeftButtonPressed) return;
+        if (!_active() || e.KeyModifiers != Shortcuts.Command || !e.GetCurrentPoint(_editor.TextArea).Properties.IsLeftButtonPressed) return;
         if (_editor.GetPositionFromPoint(e.GetPosition(_editor)) is not { } pos) return;
         if (UrlAt(_editor.Document, _editor.Document.GetOffset(pos.Location)) is not { } url) return;
         LinkActivated?.Invoke(url.Url);

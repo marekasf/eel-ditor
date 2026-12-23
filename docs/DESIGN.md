@@ -1084,6 +1084,15 @@ diff-friendly mode.
 - **AltGr always types.** On Windows AltGr = Ctrl+Alt; when Ctrl+Alt+key produces a character in the current layout,
   the character is typed and no shortcut fires (`KeyMap.IsAltGrText`). Commands therefore have non-Ctrl+Alt shortcuts
   (Ctrl+Shift+…, F-keys); Ctrl+Alt remains only as an alias and for non-character keys (arrows, Backspace, Delete).
+- **macOS: Cmd for Ctrl, the menu at the top, Finder** (a macOS user's report; `Shortcuts`, `MacMenu`). The commands
+  are written with Ctrl and on macOS every Ctrl in them is Cmd (also in the menus and the shortcuts list, shown as
+  ⌘ ⌥ ⇧), so there is one list of shortcuts, not two that drift apart; moving and deleting by words and copying a
+  dragged selection use Option there, as Mac programs do. Ctrl+Tab stays Ctrl (Cmd+Tab is the system's). The window's
+  menu is hidden and mirrored into the bar at the top of the screen: one menu built once, whose native items click
+  the window's items and are built again from them before they open (states, encodings, recent files); About and
+  Settings are in the program's menu. Files opened from Finder come as an activation (`App.FinderFiles`), not as
+  arguments; the bundle declares text and any file in `CFBundleDocumentTypes` for Open With. Untested on a Mac by us:
+  the reporter tests it.
 - **Option types on macOS** (macOS's AltGr): Option (+ Shift) + a key that gives a character (ż, ć, Ω) is text, never
   an Alt shortcut (`KeyMap.IsOptionText`; user's report); Option with arrows or Enter is still a shortcut.
 - **In a text box** (the find bar, the filter, a dialog) the commands that edit or move in the document's text

@@ -569,10 +569,10 @@ public partial class MainWindow
         }
         if (cmd.GestureText is { } g)
         {
-            try { item.InputGesture = KeyGesture.Parse(g.Split(',')[0].Trim()); }
+            try { item.InputGesture = Shortcuts.ForSystem(KeyGesture.Parse(g.Split(',')[0].Trim())); }
             catch (ArgumentException) { }
             if (g.Contains(',')) item.InputGesture = null;
-            if (g.Contains(',')) item.Header = $"{cmd.Label}\t{g}";
+            if (g.Contains(',')) item.Header = $"{cmd.Label}\t{ShortcutsPopup.Pretty(g)}";
         }
         item.Click += (_, _) =>
         {
@@ -597,9 +597,33 @@ public partial class MainWindow
 
     private static Separator Sep() => new();
 
+    /// <summary>
+    /// macOS: the menu in the bar at the top of the screen (a mirror of the window's menu, which is hidden), and About
+    /// and Settings in the program's menu, where Mac programs have them.
+    /// </summary>
+    private void UseMacMenu()
+    {
+        NativeMenu.SetMenu(this, MacMenu.Mirror(MainMenu));
+        MainMenu.IsVisible = false;
+        if (Avalonia.Application.Current is not { } app || NativeMenu.GetMenu(app) is not null) return;
+        var programMenu = new NativeMenu();
+        foreach (var id in new[] { "help.about", "settings.open" })
+        {
+            var cmd = _commands[id];
+            var item = new NativeMenuItem(cmd.Label);
+            if (cmd.GestureText is { } g && !g.Contains(','))
+                try { item.Gesture = Shortcuts.ForSystem(KeyGesture.Parse(g)); } catch (ArgumentException) { }
+            // The program's menu is one for all windows: the command runs in the active one.
+            item.Click += (_, _) => ((app.ApplicationLifetime as Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime)?
+                .Windows.OfType<MainWindow>().OrderByDescending(w => w.IsActive).FirstOrDefault() ?? this).RunCommand(id);
+            programMenu.Add(item);
+        }
+        NativeMenu.SetMenu(app, programMenu);
+    }
+
     private void BuildMenu()
     {
-        _recentMenu = new MenuItem { Header = Loc.T("Menu.File.Recent") };
+        _recentMenu = new MenuItem { Header = Loc.T("Menu.File.Recent"), Tag = MacMenu.SubmenuTag };
         RebuildRecentMenu();
 
         var encodingMenu = new MenuItem { Header = Loc.T("Menu.Encoding") };

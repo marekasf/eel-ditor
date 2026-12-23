@@ -191,7 +191,7 @@ public sealed class GitPanel : DockPanel
 
         _message.KeyDown += (_, e) =>
         {
-            if (e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.Control) { RequestCommit(); e.Handled = true; }
+            if (e.Key == Key.Enter && e.KeyModifiers == Shortcuts.Command) { RequestCommit(); e.Handled = true; }
         };
         KeyDown += (_, e) => { if (e.Key == Key.F5) { RescanRequested?.Invoke(); e.Handled = true; } };
         Show(null);

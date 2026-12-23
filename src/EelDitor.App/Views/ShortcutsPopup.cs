@@ -120,6 +120,7 @@ public sealed class ShortcutsPopup
             "Return" or "Enter" => "Enter",
             ['D', var d] when char.IsDigit(d) => d.ToString(),
             ['N', 'u', 'm', 'P', 'a', 'd', var d] => "Num " + d,
+            "Ctrl" or "Alt" or "Shift" => Shortcuts.ModifierName(k),
             _ => k,
         }))));
     }

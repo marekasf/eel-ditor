@@ -145,7 +145,7 @@ public partial class MainWindow
             _secondaryTextMate = LongLines.InstallTextMate(editor, _textMateRegistry);
             editor.AddHandler(PointerWheelChangedEvent, (_, e) =>
             {
-                if (!e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.Delta.Y == 0) return;
+                if (!Shortcuts.HasCommand(e.KeyModifiers) || e.Delta.Y == 0) return;
                 Zoom(e.Delta.Y > 0 ? 1 : -1);
                 e.Handled = true;
             }, RoutingStrategies.Tunnel);
@@ -156,7 +156,7 @@ public partial class MainWindow
             }, RoutingStrategies.Tunnel);
             editor.TextArea.AddHandler(KeyDownEvent, (_, e) =>
             {
-                bool ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
+                bool ctrl = e.KeyModifiers.HasFlag(Shortcuts.Command);
                 if (e.Key is Key.Back or Key.Delete or Key.Enter && !ctrl || ctrl && e.Key is Key.V or Key.X)
                     SetStatusMessage(Loc.T("Pane.ReadOnlyTyping"));
             }, RoutingStrategies.Tunnel, handledEventsToo: true);

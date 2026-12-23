@@ -44,7 +44,7 @@ public sealed class KeyMap
         foreach (var g in command.Gestures)
         {
             var steps = g.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
-                .Select(KeyGesture.Parse).ToArray();
+                .Select(KeyGesture.Parse).Select(Shortcuts.ForSystem).ToArray(); // on macOS Ctrl is Cmd
             _bindings.Add((steps, command));
         }
     }

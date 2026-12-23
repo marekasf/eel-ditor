@@ -153,7 +153,7 @@ internal sealed class GitLogWindow : Window
         }
         AddHandler(PointerWheelChangedEvent, (_, e) =>
         {
-            if (!e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.Delta.Y == 0) return;
+            if (!Shortcuts.HasCommand(e.KeyModifiers) || e.Delta.Y == 0) return;
             SetTextSize(_textSize + Math.Sign(e.Delta.Y));
             e.Handled = true;
         }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
@@ -176,7 +176,7 @@ internal sealed class GitLogWindow : Window
         }
         _commits.KeyDown += (_, e) =>
         {
-            if (e.Key == Key.C && e.KeyModifiers == KeyModifiers.Control) { _ = CopyHashesAsync(); e.Handled = true; }
+            if (e.Key == Key.C && e.KeyModifiers == Shortcuts.Command) { _ = CopyHashesAsync(); e.Handled = true; }
         };
         _files.DoubleTapped += (_, _) => { if (SelectedFile is { } f) _ = ShowChangesAsync(f); };
         _files.KeyDown += (_, e) => { if (e.Key == Key.Enter && SelectedFile is { } f) { _ = ShowChangesAsync(f); e.Handled = true; } };
@@ -199,9 +199,9 @@ internal sealed class GitLogWindow : Window
         {
             if (e.Key == Key.Escape) { Close(); e.Handled = true; }
             else if (e.Key == Key.F5 && e.KeyModifiers == KeyModifiers.None) { _ = RefreshAsync(); e.Handled = true; }
-            else if (e.KeyModifiers == KeyModifiers.Control && e.Key is Key.OemPlus or Key.Add) { SetTextSize(_textSize + 1); e.Handled = true; }
-            else if (e.KeyModifiers == KeyModifiers.Control && e.Key is Key.OemMinus or Key.Subtract) { SetTextSize(_textSize - 1); e.Handled = true; }
-            else if (e.KeyModifiers == KeyModifiers.Control && e.Key is Key.D0 or Key.NumPad0) { SetTextSize(DefaultTextSize); e.Handled = true; }
+            else if (e.KeyModifiers == Shortcuts.Command && e.Key is Key.OemPlus or Key.Add) { SetTextSize(_textSize + 1); e.Handled = true; }
+            else if (e.KeyModifiers == Shortcuts.Command && e.Key is Key.OemMinus or Key.Subtract) { SetTextSize(_textSize - 1); e.Handled = true; }
+            else if (e.KeyModifiers == Shortcuts.Command && e.Key is Key.D0 or Key.NumPad0) { SetTextSize(DefaultTextSize); e.Handled = true; }
         };
     }
 
@@ -341,7 +341,7 @@ internal sealed class GitLogWindow : Window
             return item;
         }
         var copyHash = Item(Loc.T("Git.LogCopyHash"), CopyHashesAsync);
-        copyHash.InputGesture = new KeyGesture(Key.C, KeyModifiers.Control);
+        copyHash.InputGesture = new KeyGesture(Key.C, Shortcuts.Command);
         var items = new List<object> { copyHash, Item(Loc.T("Git.LogCopyMessage"), () => CopyMessagesAsync(commits)) };
         if (commits is [var commit])
         {

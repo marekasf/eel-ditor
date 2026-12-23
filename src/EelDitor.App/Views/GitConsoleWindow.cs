@@ -89,13 +89,13 @@ public sealed partial class GitConsoleWindow : Window
         KeyDown += (_, e) =>
         {
             if (e.Key == Key.Escape) { Close(); e.Handled = true; }
-            else if (e.KeyModifiers == KeyModifiers.Control && e.Key is Key.OemPlus or Key.Add) { SetTextSize(_textSize + 1); e.Handled = true; }
-            else if (e.KeyModifiers == KeyModifiers.Control && e.Key is Key.OemMinus or Key.Subtract) { SetTextSize(_textSize - 1); e.Handled = true; }
-            else if (e.KeyModifiers == KeyModifiers.Control && e.Key is Key.D0 or Key.NumPad0) { SetTextSize(GitLogWindow.DefaultTextSize); e.Handled = true; }
+            else if (e.KeyModifiers == Shortcuts.Command && e.Key is Key.OemPlus or Key.Add) { SetTextSize(_textSize + 1); e.Handled = true; }
+            else if (e.KeyModifiers == Shortcuts.Command && e.Key is Key.OemMinus or Key.Subtract) { SetTextSize(_textSize - 1); e.Handled = true; }
+            else if (e.KeyModifiers == Shortcuts.Command && e.Key is Key.D0 or Key.NumPad0) { SetTextSize(GitLogWindow.DefaultTextSize); e.Handled = true; }
         };
         AddHandler(PointerWheelChangedEvent, (_, e) =>
         {
-            if (!e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.Delta.Y == 0) return;
+            if (!Shortcuts.HasCommand(e.KeyModifiers) || e.Delta.Y == 0) return;
             SetTextSize(_textSize + Math.Sign(e.Delta.Y));
             e.Handled = true;
         }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
@@ -203,7 +203,7 @@ public sealed partial class GitConsoleWindow : Window
     /// <summary>Ctrl+click opens the address under the pointer (a plain click selects, as in the editor).</summary>
     internal bool OpenLinkAt(Point point, KeyModifiers modifiers)
     {
-        if (!modifiers.HasFlag(KeyModifiers.Control) || LinkAt(point) is not { } url) return false;
+        if (!Shortcuts.HasCommand(modifiers) || LinkAt(point) is not { } url) return false;
         _openLink?.Invoke(url);
         return true;
     }
@@ -216,7 +216,7 @@ public sealed partial class GitConsoleWindow : Window
     private void UpdateCursor(Point point, KeyModifiers modifiers)
     {
         string? url = LinkAt(point);
-        _text.Cursor = url is not null && modifiers.HasFlag(KeyModifiers.Control) ? new Cursor(StandardCursorType.Hand) : Cursor.Default;
+        _text.Cursor = url is not null && Shortcuts.HasCommand(modifiers) ? new Cursor(StandardCursorType.Hand) : Cursor.Default;
         ToolTip.SetTip(_text, url is null ? null : Loc.T("Git.ConsoleLinkTip", url));
     }
 }

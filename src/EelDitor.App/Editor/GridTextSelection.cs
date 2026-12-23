@@ -1,3 +1,4 @@
+using EelDitor.App.Services;
 using Avalonia;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -89,8 +90,8 @@ internal sealed class GridTextSelection : IBackgroundRenderer, IDisposable
     {
         if (e.Handled || !e.GetCurrentPoint(_view.Editor.TextArea).Properties.IsLeftButtonPressed) return;
         if (e.KeyModifiers == KeyModifiers.None && e.ClickCount != 1
-            || (e.KeyModifiers & ~(KeyModifiers.Shift | KeyModifiers.Control)) != KeyModifiers.None) return;
-        if (e.KeyModifiers == KeyModifiers.Control && _view.HasLinkAt(e)) return;
+            || (e.KeyModifiers & ~(KeyModifiers.Shift | Shortcuts.Command)) != KeyModifiers.None) return;
+        if (e.KeyModifiers == Shortcuts.Command && _view.HasLinkAt(e)) return;
         if (HitTest(e) is not { } hit) { Clear(); return; }
         bool extend = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
         var anchor = extend ? Anchor ?? CaretCell() : null;
@@ -203,10 +204,12 @@ internal sealed class GridTextSelection : IBackgroundRenderer, IDisposable
 
     private void OnKeyDown(object? sender, KeyEventArgs e)
     {
-        if (Anchor is null || e.Key is Key.LeftCtrl or Key.RightCtrl or Key.LeftShift or Key.RightShift or Key.LeftAlt or Key.RightAlt) return;
+        // A modifier pressed alone (Cmd on macOS too: it cleared the selection before Cmd+C could copy it, a user's report).
+        if (Anchor is null || e.Key is Key.LeftCtrl or Key.RightCtrl or Key.LeftShift or Key.RightShift or Key.LeftAlt or Key.RightAlt
+            or Key.LWin or Key.RWin) return;
         if (e.KeyModifiers == KeyModifiers.Shift && e.Key is Key.Left or Key.Right or Key.Up or Key.Down) return;
         if (e.KeyModifiers == KeyModifiers.None && e.Key == Key.Delete && CellBlock is not null) return;
-        bool copy = (e.Key is Key.C or Key.Insert) && e.KeyModifiers == KeyModifiers.Control;
+        bool copy = (e.Key is Key.C or Key.Insert) && e.KeyModifiers == Shortcuts.Command;
         if (!copy) Clear();
     }
 

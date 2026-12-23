@@ -1,3 +1,4 @@
+using EelDitor.App.Services;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -751,7 +752,7 @@ public sealed class MarkdownView : IDisposable
             if (TaskBoxAt(e) is > 0 and int taskLine && ToggleTask(taskLine)) e.Handled = true;
             return;
         }
-        if (!e.KeyModifiers.HasFlag(KeyModifiers.Control)) return;
+        if (!Shortcuts.HasCommand(e.KeyModifiers)) return; // Ctrl+click (Cmd+click on macOS) follows a link
         if (RangeAt(e) is not { } hit) return;
         if (hit.Range.Style.HasFlag(MdStyle.Footnote))
         {

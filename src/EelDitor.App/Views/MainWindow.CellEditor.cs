@@ -510,7 +510,7 @@ public partial class MainWindow
         editor.TextArea.AddHandler(KeyDownEvent, (_, e) =>
         {
             // Ctrl+Alt is AltGr: Ctrl+Alt(+Shift)+X types ź/Ź in Polish, it is not a shortcut.
-            bool ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control) && !e.KeyModifiers.HasFlag(KeyModifiers.Alt), shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+            bool ctrl = e.KeyModifiers.HasFlag(Shortcuts.Command) && !e.KeyModifiers.HasFlag(KeyModifiers.Alt), shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
             bool plain = (e.KeyModifiers & ~KeyModifiers.Shift) == KeyModifiers.None;
             switch (e.Key)
             {
@@ -569,8 +569,8 @@ public partial class MainWindow
                 case Key.Delete when e.KeyModifiers == KeyModifiers.None:
                     if (MarkdownCommands.HandleDelete(editor, cellView, e.Key == Key.Back)) e.Handled = true;
                     break;
-                case Key.Back when e.KeyModifiers == KeyModifiers.Control:
-                case Key.Delete when e.KeyModifiers == KeyModifiers.Control:
+                case Key.Back when e.KeyModifiers == Shortcuts.Word:
+                case Key.Delete when e.KeyModifiers == Shortcuts.Word:
                     if (MarkdownCommands.HandleDeleteWord(editor, cellView, e.Key == Key.Back)) e.Handled = true;
                     break;
             }

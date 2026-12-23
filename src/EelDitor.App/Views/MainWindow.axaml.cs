@@ -73,6 +73,7 @@ public partial class MainWindow : Window
         InitConfidential();
         BuildCommands();
         BuildMenu();
+        if (Shortcuts.IsMac) UseMacMenu();
         BuildToolbar();
         StartupTrace.Mark("  menus, toolbar");
         SetupSidebar();
@@ -414,7 +415,7 @@ public partial class MainWindow : Window
         // Ctrl+wheel zooms the editor and both sides of a comparison.
         EditorHost.AddHandler(PointerWheelChangedEvent, (_, e) =>
         {
-            if (!e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.Delta.Y == 0) return;
+            if (!Shortcuts.HasCommand(e.KeyModifiers) || e.Delta.Y == 0) return;
             Zoom(e.Delta.Y > 0 ? 1 : -1);
             e.Handled = true;
         }, RoutingStrategies.Tunnel);
@@ -878,6 +879,7 @@ public partial class MainWindow : Window
         if (_cellEditorHost is { } cellHost && e.Source is Visual source
             && cellHost.IsVisualAncestorOf(source) && e.Key is Key.Enter or Key.Escape)
             return;
+        // Ctrl+Tab also on macOS, where Cmd+Tab is the system's.
         if (e.Key == Key.Tab && e.KeyModifiers.HasFlag(KeyModifiers.Control))
         {
             ShowSwitcher(backwards: e.KeyModifiers.HasFlag(KeyModifiers.Shift));
@@ -978,8 +980,8 @@ public partial class MainWindow : Window
                     || MarkdownCommands.HandleDelete(Editor, _markdown, e.Key == Key.Back)) e.Handled = true;
                 break;
             // Ctrl+Backspace / Ctrl+Delete: the shown word (AvaloniaEdit took a hidden "**" for a word).
-            case Key.Back when e.KeyModifiers == KeyModifiers.Control:
-            case Key.Delete when e.KeyModifiers == KeyModifiers.Control:
+            case Key.Back when e.KeyModifiers == Shortcuts.Word:
+            case Key.Delete when e.KeyModifiers == Shortcuts.Word:
                 if (MarkdownCommands.HandleDeleteWord(Editor, _markdown, e.Key == Key.Back)) e.Handled = true;
                 break;
             case Key.Enter when plain:
@@ -1199,7 +1201,7 @@ public partial class MainWindow : Window
             || view.Model.TableAtLine(doc.GetLineByOffset(Editor.SelectionStart).LineNumber - 1) is not null)) return;
         e.Handled = true;
         e.DragEffects = DragDropEffects.Copy;
-        MarkdownCommands.MoveSelection(Editor, view, doc.GetOffset(position.Location), copy: e.KeyModifiers.HasFlag(KeyModifiers.Control));
+        MarkdownCommands.MoveSelection(Editor, view, doc.GetOffset(position.Location), copy: e.KeyModifiers.HasFlag(Shortcuts.Word));
         Editor.Focus();
     }
 

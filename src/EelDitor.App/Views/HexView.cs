@@ -1,3 +1,4 @@
+using EelDitor.App.Services;
 using System.Globalization;
 using System.Text;
 using Avalonia;
@@ -58,7 +59,7 @@ internal sealed class HexView : DockPanel
         _surface.PointerReleased += (_, e) => { _dragging = false; e.Pointer.Capture(null); };
         _surface.PointerWheelChanged += (_, e) =>
         {
-            if (e.KeyModifiers.HasFlag(KeyModifiers.Control)) return; // zoom
+            if (Shortcuts.HasCommand(e.KeyModifiers)) return; // zoom
             _scroll.Value = Math.Clamp(Math.Round(_scroll.Value - e.Delta.Y * 3), 0, _scroll.Maximum);
             e.Handled = true;
         };
@@ -323,7 +324,7 @@ internal sealed class HexView : DockPanel
     private void OnKey(object? sender, KeyEventArgs e)
     {
         if (_buffer is null || e.Handled) return;
-        bool shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift), ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
+        bool shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift), ctrl = e.KeyModifiers.HasFlag(Shortcuts.Command);
         if (e.KeyModifiers.HasFlag(KeyModifiers.Alt)) return;
         int row = _caret / BytesPerRow * BytesPerRow;
         switch (e.Key)

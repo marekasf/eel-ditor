@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **NEW:** On macOS the shortcuts use Cmd instead of Ctrl (words: Option), the menu is in the bar at the top of the screen, and files opened from Finder (Open With, a double click, a drop on the Dock icon) open in Eel-ditor.
 - **CHANGED:** On macOS and Linux a deleted file goes to the Trash, as on Windows to the Recycle Bin (it was deleted for good). Marking a document confidential there says that its backups are not encrypted (only on Windows).
 - **FIXED:** On macOS the app went down as it opened when the user name was long (reported by a macOS user).
 - **FIXED:** On macOS Option with a letter (ż, ć in the Polish layout) ran a shortcut instead of typing the letter.

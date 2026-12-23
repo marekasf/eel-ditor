@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Avalonia.Platform.Storage;
 using Avalonia.Styling;
 using EelDitor.App.Services;
 using EelDitor.App.Views;
@@ -51,9 +52,21 @@ public partial class App : Application
             window = new MainWindow(settings, Program.StartupArgs);
             StartupTrace.Mark("main window: created");
             desktop.MainWindow = window;
+            // macOS hands the files opened from Finder (Open With, a double click, a drop on the Dock icon) to the
+            // running program, not as arguments (reported by a macOS user: nothing happened).
+            if (TryGetFeature(typeof(IActivatableLifetime)) is IActivatableLifetime activatable)
+                activatable.Activated += (_, e) =>
+                {
+                    if (FinderFiles(e) is { Length: > 0 } files)
+                        Avalonia.Threading.Dispatcher.UIThread.Post(() => _ = window?.OpenFromOtherInstanceAsync(files));
+                };
         }
         base.OnFrameworkInitializationCompleted();
     }
+
+    /// <summary>The local paths of the files an activation opens (Finder on macOS); empty for another activation.</summary>
+    internal static string[] FinderFiles(ActivatedEventArgs e) =>
+        e is FileActivatedEventArgs opened ? [.. opened.Files.Select(f => f.TryGetLocalPath()).OfType<string>()] : [];
 
     public static void ApplyTheme(AppTheme theme)
     {
