@@ -1,6 +1,6 @@
 # Release notes
 
-## Unreleased
+## 1.2.0
 
 - **FIXED:** Large CSV files open faster (a file of 200 000 rows by about a third) and take less memory.
 - **NEW:** On macOS the shortcuts use Cmd instead of Ctrl (words: Option), the menu is in the bar at the top of the screen, and files opened from Finder (Open With, a double click, a drop on the Dock icon) open in Eel-ditor.
