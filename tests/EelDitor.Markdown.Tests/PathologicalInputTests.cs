@@ -84,6 +84,107 @@ public class PathologicalInputTests
     }
 
     [Fact]
+    public void ALongLineOfEmphasisMarkersThatCloseNothing_IsParsedInLinearTime()
+    {
+        // Every "_" closer searched the whole stack of "*" openers: 200 000 characters took 7 s at each key press.
+        LineRender line = null!;
+        Quickly(() => line = MarkdownDocument.Parse(Rep("**a_ *b__ ", 50_000)).GetLine(0));
+        Assert.Empty(line.Styles);
+        Quickly(() => MarkdownDocument.Parse(Rep("*a ", 30_000) + Rep("_b_ ", 30_000)));
+    }
+
+    [Fact]
+    public void TheOpenersBottom_ChangesNoEmphasis()
+    {
+        // The skipped openers are the ones that cannot match: the result is that of the search of the whole stack.
+        var rnd = new Random(11);
+        string[] pieces = ["*", "**", "***", "_", "__", "~~", "==", "a", "b", " ", ".", "(", ")", "`", "\\*", "[l](u)", "****"];
+        for (int n = 0; n < 3000; n++)
+        {
+            string text = string.Concat(Enumerable.Range(0, rnd.Next(1, 40)).Select(_ => pieces[rnd.Next(pieces.Length)]));
+            var fast = MarkdownDocument.Parse(text).GetLine(0);
+            LineRender full;
+            InlineParser.SearchWholeStack = true;
+            try { full = MarkdownDocument.Parse(text).GetLine(0); }
+            finally { InlineParser.SearchWholeStack = false; }
+            Assert.True(full.Styles.SequenceEqual(fast.Styles) && full.Hidden.SequenceEqual(fast.Hidden), text);
+        }
+    }
+
+    [Fact]
+    public void ALongLink_IsPreviewedInLinearTime()
+    {
+        // The address was checked for every character of the link: a line of 50 000 "www." was not shown in minutes.
+        string html = "";
+        Quickly(() => html = MarkdownHtml.Body(Rep("www.", 50_000)));
+        Assert.StartsWith("<p><a href=\"https://www.www.", html);
+        Quickly(() => MarkdownHtml.Body("[" + Rep("text ", 40_000) + "](" + Rep("u", 100_000) + ")"));
+    }
+
+    [Fact]
+    public void AnAddressEndingInManyClosers_IsFoundInLinearTime()
+    {
+        // Each closer at the end counted the brackets of the whole address again.
+        FoundUrl? url = null;
+        Quickly(() => url = UrlFinder.At("http://a.b/" + Rep(")", 200_000), 0, 200_011));
+        Assert.Equal("http://a.b/", url!.Value.Url);
+        Assert.Equal("https://x.org/a_(b)", UrlFinder.At("https://x.org/a_(b)).", 0, 21)!.Value.Url);
+        Assert.Equal("https://x.org/[a]", UrlFinder.At("https://x.org/[a]]]", 0, 19)!.Value.Url);
+    }
+
+    /// <summary>Lines a file can have and no one writes: each is parsed and previewed in seconds (before: up to minutes).</summary>
+    private static readonly string[] Hostile =
+    [
+        Rep("**a_ *b__ ", 20_000),                       // emphasis that closes nothing (7 s)
+        Rep("_a ", 33_000) + Rep("*b* ", 1000),
+        Rep("$a ", 33_000),                              // math never closed
+        Rep("<sub>", 20_000),                            // tags never closed
+        string.Concat(Enumerable.Range(1, 600).Select(i => new string('`', i) + " a ")), // code spans of every length
+        Rep("[", 100_000) + "x" + Rep("](u)", 1000),    // a thousand nested links
+        Rep("[a](", 30_000),
+        Rep("<a", 50_000),
+        Rep("http://a.b/x ", 50_000),
+        Rep("www.", 50_000),                             // one link of 200 000 characters (minutes)
+        Rep("~a", 50_000),
+        Rep("&#", 50_000),
+        Rep(">", 20_000) + " text",
+        "$" + Rep("\\frac{", 3000) + "1" + Rep("}{2}", 3000) + "$",
+        Rep("<!--", 50_000),
+        Rep("<details", 30_000),
+        "| a | b | c | d | e |\n|---|---|---|---|---|\n" + Rep("| 1 | 2 | 3 | 4 | 5 |\n", 100_000),
+    ];
+
+    // By number: the texts themselves are too long for test names.
+    public static TheoryData<int> HostileLines() => [.. Enumerable.Range(0, Hostile.Length)];
+
+    [Theory]
+    [MemberData(nameof(HostileLines))]
+    public void AHostileLine_IsParsedAndPreviewedQuickly(int index)
+    {
+        string text = Hostile[index];
+        Quickly(() => MarkdownDocument.Parse(text));
+        Quickly(() => MarkdownHtml.Body(text, trackSourceLines: true));
+    }
+
+    [Fact]
+    public void ACsvFileOfFiftyThousandColumns_IsParsedQuickly()
+    {
+        // Each field read its whole line again: 50 000 columns took minutes to open.
+        // A grid of so many columns is no table to read (its rows then took seconds to build): shown as text.
+        string text = string.Join(",", Enumerable.Range(0, 50_000)) + "\n" + Rep(Rep("x,", 50_000) + "\n", 20);
+        MarkdownDocument doc = null!;
+        (int, int)? tooWide = null;
+        Quickly(() => doc = CsvDocument.Parse(new StringLineSource(text), ',', null, out _, out tooWide));
+        Assert.Equal((0, 50_000), tooWide);
+        Assert.Empty(doc.Tables);
+        // As many columns as allowed: a table.
+        string wide = string.Join(",", Enumerable.Range(0, CsvDocument.MaxColumns)) + "\n" + Rep(Rep("x,", CsvDocument.MaxColumns - 1) + "x\n", 5);
+        doc = CsvDocument.Parse(new StringLineSource(wide), ',', null, out _, out tooWide);
+        Assert.Null(tooWide);
+        Assert.Equal(CsvDocument.MaxColumns, doc.Tables[0].Rows[1].Cells.Count);
+    }
+
+    [Fact]
     public void ALinkAfterAnUnclosedBracket_IsStillALink()
     {
         var line = MarkdownDocument.Parse("[a [b](u) c [d](v w) [e](x(y)z)").GetLine(0);

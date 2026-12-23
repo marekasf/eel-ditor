@@ -139,9 +139,10 @@ public partial class MainWindow
                 VerticalScrollBarVisibility = ScrollBarVisibility.Visible,
             };
             EditorScroll.KeepOnText(editor);
+            LongLineCut.Attach(editor);
             SymbolWeight.Install(editor.TextArea.TextView);
             _secondaryMarks = new WhitespaceMarks(editor);
-            _secondaryTextMate = editor.InstallTextMate(_textMateRegistry);
+            _secondaryTextMate = LongLines.InstallTextMate(editor, _textMateRegistry);
             editor.AddHandler(PointerWheelChangedEvent, (_, e) =>
             {
                 if (!e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.Delta.Y == 0) return;
@@ -181,6 +182,7 @@ public partial class MainWindow
     {
         DisposeSecondaryRendering();
         _secondaryDocument = doc;
+        _secondaryTextMate?.SetGrammar(null); // see Activate: the next document's model must not start with this grammar
         _secondaryEditor!.Document = doc.Document;
         UpdateSecondaryTitle();
         SyncSecondaryOptions();

@@ -36,6 +36,9 @@ public partial class MainWindow
             if (e.PropertyName is nameof(EditorDocument.FilePath)) RefreshSecondarySyntax();
         }
         if (e.PropertyName is nameof(EditorDocument.IsDirty) or nameof(EditorDocument.DiskState)) RefreshToolbarStates();
+        // A document opened for a look and then edited is the user's: it is listed (and backed up, saved in the session).
+        if (e.PropertyName is nameof(EditorDocument.IsDirty) && sender is EditorDocument { Temporary: true, IsDirty: true } edited)
+            KeepDocument(edited);
         if (!ReferenceEquals(sender, _active)) return;
         if (e.PropertyName is nameof(EditorDocument.IsDirty) or nameof(EditorDocument.Title)) UpdateTitle();
         if (e.PropertyName is nameof(EditorDocument.DiskState) or nameof(EditorDocument.EolMixed)) UpdateInfoBar();
@@ -69,14 +72,50 @@ public partial class MainWindow
         if (_diffView is not null && full is not null && _files.FindByPath(full) is { } existing && ReferenceEquals(existing, _active))
             CloseDiff();
         var doc = await OpenFileAsync(path);
-        if (doc is not null) doc.OpenedToCompare = false;
+        if (doc is not null) KeepDocument(doc);
         return doc;
+    }
+
+    /// <summary>A document opened for a look (<see cref="EditorDocument.Temporary"/>) becomes one of the open files.</summary>
+    internal void KeepDocument(EditorDocument doc)
+    {
+        if (!doc.Temporary || doc.IsClosed) return;
+        doc.Temporary = false;
+        if (doc.FilePath is { } path) AddRecent(path);
+        _files.Rebuild();
+        SyncTreeSelection();
+        ScheduleSessionSave();
+    }
+
+    private bool _temporaryReleasePosted;
+
+    /// <summary>
+    /// Closes the documents opened for a look that are no longer shown (another document is): unchanged, so nothing
+    /// is asked. Posted, so that what is being shown (a comparison being opened) is in place first.
+    /// </summary>
+    private void ReleaseTemporaryDocuments()
+    {
+        if (_temporaryReleasePosted || !_files.Documents.Any(d => d.Temporary)) return;
+        _temporaryReleasePosted = true;
+        Dispatcher.UIThread.Post(() =>
+        {
+            _temporaryReleasePosted = false;
+            foreach (var doc in _files.Documents.Where(d => d.Temporary).ToList())
+            {
+                if (doc.IsDirty || doc.IsClosed || ReferenceEquals(doc, _active) || ReferenceEquals(doc, _documentBeforeDiff)
+                    || ReferenceEquals(doc, _secondaryDocument)
+                    || _diffView is { } diff && (diff.LeftEditor.Document == doc.Document || diff.RightEditor.Document == doc.Document))
+                    continue;
+                _ = CloseDocumentAsync(doc, force: true);
+            }
+        }, DispatcherPriority.Background);
     }
 
     /// <summary>Files being read, so a file asked for again meanwhile (by the user, by the session) is read once.</summary>
     private readonly Dictionary<string, Task<EditorDocument?>> _reading = new(FolderFiles.PathComparer);
 
-    public async Task<EditorDocument?> OpenFileAsync(string path, TextEncoding? encoding = null, bool activate = true)
+    /// <param name="temporary">Opened for a look from the Git tab (<see cref="EditorDocument.Temporary"/>) when it is not open yet.</param>
+    public async Task<EditorDocument?> OpenFileAsync(string path, TextEncoding? encoding = null, bool activate = true, bool temporary = false)
     {
         string full;
         try { full = Path.GetFullPath(path); }
@@ -85,7 +124,7 @@ public partial class MainWindow
         var doc = _files.FindByPath(full);
         if (doc is null)
         {
-            var reading = _reading.GetValueOrDefault(full) ?? (_reading[full] = ReadFileAsync(full, encoding));
+            var reading = _reading.GetValueOrDefault(full) ?? (_reading[full] = ReadFileAsync(full, encoding, temporary));
             try { doc = await reading; }
             finally { if (_reading.GetValueOrDefault(full) == reading) _reading.Remove(full); }
         }
@@ -98,7 +137,7 @@ public partial class MainWindow
         !doc.IsClosed ? doc : doc.FilePath is { } path ? await OpenFileAsync(path, activate: false) : null;
 
     /// <summary>Reads a file into a new document of the open files.</summary>
-    private async Task<EditorDocument?> ReadFileAsync(string full, TextEncoding? encoding)
+    private async Task<EditorDocument?> ReadFileAsync(string full, TextEncoding? encoding, bool temporary = false)
     {
         if (!File.Exists(full))
         {
@@ -163,6 +202,7 @@ public partial class MainWindow
             FileSize = loaded.FileSize,
             LastWriteTimeUtc = info.LastWriteTimeUtc,
             LastKnownHash = hash,
+            Temporary = temporary,
         };
         if (binary is not null) doc.SetBytes(new Core.Files.ByteBuffer(binary));
         else doc.BaseText = textDocument.CreateSnapshot();
@@ -171,7 +211,7 @@ public partial class MainWindow
         _files.Add(doc);
         _backups?.Track(doc);
         _monitor.Watch(full);
-        AddRecent(full);
+        if (!temporary) AddRecent(full);
         RequestGitRefresh(doc);
         return doc;
     }
@@ -781,7 +821,7 @@ public partial class MainWindow
         if (!_sessionRestored) return;
         // A window started on a repository keeps the saved session until the user opens a file: files opened only to
         // compare them from the Git tab do not count.
-        if (_gitOnlyStartup && _files.Documents.All(doc => doc.FilePath is null || doc.OpenedToCompare)) return;
+        if (_gitOnlyStartup && _files.Documents.All(doc => doc.FilePath is null || doc.Temporary)) return;
         _gitOnlyStartup = false;
         if (!OwnsSession) return;
         if (_active is not null)
@@ -790,12 +830,23 @@ public partial class MainWindow
             _active.VerticalOffset = Editor.VerticalOffset;
             RememberHexPosition(_active);
         }
+        SettingsStore.SaveSession(CurrentSession(), _sessionDirectory);
+    }
+
+    /// <summary>The paths of the files the session would keep now (tests).</summary>
+    internal IReadOnlyList<string> SessionFilesForTests() => CurrentSession().Files.Select(f => f.Path).ToList();
+
+    private Session CurrentSession()
+    {
+        // A document opened for a look is not in the session: the last of the open files shown is the active one.
+        var shown = _active ?? _documentBeforeDiff;
+        if (shown is { Temporary: true }) shown = _files.MostRecentlyUsed().FirstOrDefault();
         var session = new Session
         {
-            ActivePath = (_active ?? _documentBeforeDiff)?.FilePath,
-            ActiveBackup = (_active ?? _documentBeforeDiff) is { IsUntitled: true } shown ? shown.BackupId : null,
+            ActivePath = shown?.FilePath,
+            ActiveBackup = shown is { IsUntitled: true } ? shown.BackupId : null,
             // Untitled documents are listed while they have a backup (they come back from it).
-            Files = _files.Documents.Where(d => d.FilePath is not null || d.BackupId is not null).Select(d => new SessionFile
+            Files = _files.Documents.Where(d => !d.Temporary && (d.FilePath is not null || d.BackupId is not null)).Select(d => new SessionFile
             {
                 Path = d.FilePath ?? "",
                 Backup = d.BackupId,
@@ -808,7 +859,7 @@ public partial class MainWindow
                 Syntax = d.SyntaxOverride,
             }).ToList(),
         };
-        SettingsStore.SaveSession(session, _sessionDirectory);
+        return session;
     }
 
     /// <summary>

@@ -4,6 +4,7 @@
         xmlns:doc="using:EelDitor.App.Documents"
         xmlns:loc="using:EelDitor.App.Services"
         xmlns:views="using:EelDitor.App.Views"
+        xmlns:edit="using:EelDitor.App.Editor"
         x:Class="EelDitor.App.Views.MainWindow"
         x:DataType="doc:OpenFilesModel"
         Title="Eel-ditor"
@@ -68,11 +69,12 @@
       <TabControl x:Name="SideTabs" Classes="side" Padding="0">
         <TabItem Header="{loc:T Side.Files}" x:Name="FilesTab">
           <Grid x:Name="FilesTabGrid" RowDefinitions="Auto,Auto,*">
-            <Border Padding="6,6,6,6">
+            <!-- How the files are listed (grouped by folder, or one list by name or by date): options, first in the tab
+                 as in the Git tab. -->
+            <Border x:Name="FileListModesHost" />
+            <Border Grid.Row="1" Padding="6,4,6,6">
               <TextBox x:Name="FilterBox" Watermark="{loc:T Panel.Filter}" Text="{Binding Filter}" FontSize="12" />
             </Border>
-            <!-- How the files are listed (grouped by folder, or one list by name or by date): a mini toolbar. -->
-            <Border Grid.Row="1" x:Name="FileListModesHost" />
             <TreeView Grid.Row="2" x:Name="FilesTree" ItemsSource="{Binding TopItems}" Background="Transparent"
                       ScrollViewer.HorizontalScrollBarVisibility="Disabled">
               <TreeView.DataTemplates>
@@ -157,7 +159,7 @@
               </StackPanel>
 
               <Panel x:Name="EditorHost" Background="{DynamicResource EditorBrush}">
-                <ae:TextEditor x:Name="Editor"
+                <edit:TailTextEditor x:Name="Editor"
                                ShowLineNumbers="True"
                                HorizontalScrollBarVisibility="Auto"
                                VerticalScrollBarVisibility="Visible"

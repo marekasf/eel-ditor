@@ -70,6 +70,10 @@ public sealed class AppSettings
     public bool SortGroupsByName { get; set; } = true;
     /// <summary>The open-files panel: "Folders" (grouped), "Name" or "Modified" (flat lists).</summary>
     public string FileListMode { get; set; } = "Folders";
+    /// <summary>The Git tab's lists: "Folders" (a tree), "Name" or "Modified" (flat lists).</summary>
+    public string GitListMode { get; set; } = "Folders";
+    /// <summary>The Git tab: the unstaged list's share of the height of the two lists (the splitter between them).</summary>
+    public double GitListsSplit { get; set; } = 0.5;
     /// <summary>The most entries each list keeps (also when the lists of two windows are merged on save).</summary>
     public const int MaxRecentFiles = 20, MaxRecentCharacters = 48, MaxHistory = 30;
 

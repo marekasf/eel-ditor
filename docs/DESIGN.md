@@ -206,7 +206,40 @@ test builds away from the running app's folder.
     never to the newer one's.
 - **Large files** (default ≥ 10 MB, `LargeFileThresholdMb`): no highlighting, no Markdown rendering, word wrap off by
   default. No memory-mapped mode for multi-GB files — out of scope.
-
+- **Long lines** (`LongLines`; hostile and generated files, not written by hand). Avalonia lays a line out at once, by a
+  cost that grows faster than its length and its number of pieces: the comparison of a one-line JSON file of 1.9 MB
+  froze the window for tens of seconds (user's report), a 600 KB line of letters (no place to break it) for minutes
+  with word wrap, and each key press in a line of a million characters took seconds. So:
+  - **Only the first 10 000 characters of a line are drawn** (`LongLineCut`, VS Code's `stopRenderingLineAfter`): the
+    rest is one dimmed mark, "… more characters: N", as a fold is one mark for its lines. Display only (principle 2):
+    the text is whole, copied, searched, saved and edited as it is; the caret goes over the mark at once. In every
+    editor: the main one, the second pane, both sides and the word view of a comparison, the map. A grid row of a
+    table is drawn to the same width (a "…" at the end of its frame lines). The HTML preview draws a paragraph and a
+    line of code to the same length with the same mark (a link of 200 000 characters kept it busy for minutes), and at
+    most 200 columns of a table, with a note that counts the rest (3 000 columns took it half a minute); the line panel
+    of a comparison shows the same length. The user's choice: "such files are absurd,
+    not for editing by hand". Rejected: wrapping off for lines with no place to break (it leaves the seconds per key
+    press), a button to show the whole line (it brings the freeze back).
+  - **A line over 3000 characters is not coloured** (AvaloniaEdit's own limit for element generators); the rest of the
+    file is. A subclass of AvaloniaEdit's TextMate transformer, put in the view before TextMate is installed (TextMate
+    takes the transformer it finds there). Colouring cuts a line into a piece per token: a hundred coloured lines of
+    18 000 characters froze the window for over a minute without word wrap, and a comparison never wraps.
+  - **A text with a line over 10 000 characters is not tokenized at all** and is shown as plain text, as a large file
+    is, unless a syntax is chosen with "Display as". TextMate tokenizes the lines on screen, and all lines before them,
+    on the window's thread, and a long line takes it the longest; such a line is not drawn whole anyway (VS Code's
+    `maxTokenizationLineLength` is 20 000).
+- **A CSV file with a row of more than 1000 fields is shown as text** (`CsvDocument.MaxColumns`), with the reason in the
+  info bar and "Go to the line", as a file with a quoted field over several lines is: a grid of 50 000 columns is no
+  table to read, and building its rows took seconds at each key press. Its lines are cut as any long line.
+- **No step may take time by the square of a line's length** (found with `HostileFileExplorer`, files of a few
+  hundred KB): emphasis openers are searched down to "openers bottom" as in CommonMark (`InlineParser`; a line of
+  `_` closers before `*` openers took 7 s per key press); a link's address is checked once, not at each of its
+  characters (`MarkdownHtml.Inline`; a line of `www.` kept the preview busy for minutes); the brackets at the end of an
+  address are counted once (`UrlFinder`); the borders of a grid row are summed once (`TableWrap.Borders`); a CSV line
+  is read once, not for each of its fields (a file of 50 000 columns took minutes to open). **`HostileFileExplorer`**
+  (`EELDITOR_EXPLORE=1`) runs 26 such files through the editor's features and fails on any step that keeps the window
+  busy for over 15 s; the Markdown ones are also a fast regular test (`PathologicalInputTests`). Headless text layout is
+  a stub, so what it finds is checked in the real app.
 ---
 
 ## 3a. Binary files (hex view)
@@ -243,6 +276,12 @@ test builds away from the running app's folder.
   is read does not save it, so the files not read yet stay in it.
 - The sidebar has tabs: Open files, Git, Map (document map). The first is named "Open files", not "Files", so it is
   not mistaken for a browser of the disk. Paths (also in the Git tab) are shortened by whole leading folders.
+  **They look like classic tabs** (a box each, the chosen one in the panel's colour with an accent line on top, the
+  others in the chrome's colour, dimmed), not like Fluent's words with a line under the chosen one (user's request:
+  those looked like links).
+  **The chosen tab is one piece with the panel** (user's request: it looked set apart): the panel below the tabs has
+  the chosen tab's colour, and the tab reaches 1 px down over the panel's top line (the tab strip is drawn above
+  the panel), so the line runs only under the other tabs.
 - "Display as ›" in the file context menu replaces a global Language menu.
 - **Hints** for features that are easy to miss: **only a bubble**, the feature's own tooltip opened for ten seconds
   (no buttons, it takes neither the keyboard nor clicks; user's decision: a flyout with buttons was in the way), when
@@ -250,12 +289,16 @@ test builds away from the running app's folder.
   seconds of browsing a comparison (scrolling, F7; a pause of three seconds starts the count again) with the Map tab not
   shown, the Map tab's bubble says what the map shows and its shortcut. Opening the map while comparing counts as
   having seen it.
-- **How the files are listed**: four buttons under the filter, joined into one low bar like the Git tab's actions (`ButtonBar`): *Folders* (the groups above,
+- **How the files are listed**: four options, the first row of the tab (`OptionBar`): *Folders* (the groups above,
   the default), *Name* (one flat list, alphabetical), *Date* (one flat list, the most recently modified on disk
   first; it re-sorts after a save or reload) and *Recent* (one flat list in the order of opening, the last opened
   first). *Recent* is not the order of use: a list that moves under the mouse when a file is clicked is hard to use,
   and Ctrl+Tab already follows the order of use. Opening a file that is already open does not move it. Pinned files
-  stay first in every mode; the choice is remembered.
+  stay first in every mode; the choice is remembered. **Options, not buttons** (user's decision): a choice of how a
+  list is shown is not an action, so not a button (they were a bar of buttons like the Git tab's actions). They are
+  **the segments of one framed group, the chosen one filled** (a segmented switch): first words with the chosen one
+  underlined, which did not show that choosing one turns the others off (user's request). The Git tab has the same options (*Folders* as a tree, *Name*, *Date*; no *Recent*: its files
+  are not opened) in the same place, the first row under the tabs, with a choice of its own.
 - **Map** (document map): a line of the document has different heights in the map (one thin line) and in the editor
   (wrapped paragraphs, tables as grids), so the frame and the clicks are mapped line by line through both views'
   heights. The map scrolls with the editor like a scrollbar (the frame at its top at the start of the document, at its
@@ -284,9 +327,12 @@ test builds away from the running app's folder.
 - **No scrolling below the last line**: the last line stops at the bottom edge, as in Notepad++ by default
   (`AllowScrollBelowDocument` off). Half a view below the last line was tried and withdrawn (user's decision): the
   editor's option adds a whole view to the scrollbar, so a document shorter than the view got a scrollbar that moved
-  while the text stayed put.
+  while the text stayed put. **The one exception is the HTML preview's room** (§10b, Scrolling): exactly the part of
+  the page the preview could not show otherwise, and the text moves up with it.
 - **Syntax by extension only**: a file without an extension is plain text (looked up by "", it got a grammar that
-  coloured words such as "in" and "is").
+  coloured words such as "in" and "is"). **The grammar is taken away before the editor takes another document**: TextMate
+  makes the new document's model with the grammar it has and tokenizes the lines in view at once; set to none after,
+  it kept those tokens (a Markdown file shown after a Python file had "for" and "and" coloured as keywords).
 - **A dropped folder** (onto the window, anywhere) opens its files with its subfolders (asked for). Which files: in a
   git repository the ones git does not ignore (`ls-files --cached --others --exclude-standard`), so bin, obj and
   node_modules stay out wherever .gitignore says so; elsewhere every file outside hidden folders (.git, .vs, .idea,
@@ -873,8 +919,8 @@ diff-friendly mode.
   snapshots: the index is not edited as text). "Diff vs HEAD" is down during either, and "Diff vs version on disk" is
   about that file: **in a git comparison the active document is always the compared file** (opened when it is not, for
   staged changes too; only a file deleted from the work tree has none, and then no document is active). In a window
-  started on a repository (Explorer's "Eel-ditor Git"), files opened only to be compared (`OpenedToCompare`) do not
-  make it save its session over the user's; a file the user opens (Open file, Ctrl+O) does, as before.
+  started on a repository (Explorer's "Eel-ditor Git"), files opened only to look at them (`Temporary`, below) do not
+  make it save its session over the user's; a file the user opens (Ctrl+O) does, as before.
   **Why:** two read-only snapshots left nothing to do but look, the toolbar did not say what was shown, and "with
   disk" compared whatever document happened to be active. **Open file** (and a double click) leaves the comparison
   and shows the file in the editor: selecting the row already shows the changes, so both used to end in the same view.
@@ -883,6 +929,25 @@ diff-friendly mode.
   stayed hidden behind the comparison of another). **A file the user opens** (Explorer's "Open with", File → Open,
   Recent, a drop, a link) is shown to be edited: a comparison over it ends, a comparison still being read gives way.
   A slower comparison still being read does not come back over a later click.
+- **Files opened from the Git tab are for a look** (`EditorDocument.Temporary`, user's request: every file looked at
+  from the Git tab ended in Open files): a row's comparison and "Preview file" open a file that is not open yet without
+  adding it to Open files, the session, Recent or Ctrl+Tab; it is closed (unchanged, so nothing is asked) when another
+  document or comparison is shown, as VS Code's preview tab is replaced. It joins the open files when it is edited
+  (an edit must be in a list, a backup and the session), opened in any other way (Ctrl+O, Explorer, a link), or with
+  "Open file" in the row's menu, which keeps a comparison of it on screen. A file open already stays as it is.
+  The menu's two items are **"Preview file" and "Open file"** (user's naming: "Open file" next to "Add to Open files"
+  read as the same thing twice; opening means joining the open files everywhere else too).
+- **A right click on a Git row only selects it for its menu**: it does not show the row's changes (that took the focus
+  to the comparison and closed the menu as it opened), nor fold a folder.
+- **The Git tab's two lists share their height by a splitter** between them (user's request: the proportion could not
+  be changed); the unstaged list's share is kept in the settings (`GitListsSplit`). The splitter is drawn as the
+  window's other splitters are: a transparent one would be as hard to find.
+- **The Git tab's lists by folder** are a tree as the open files' groups are (folders first, a folder inside another
+  named relative to it, a count of the files in it), and **look as that tree does** (user's question whether the
+  difference was meant: it was not): the same arrows, indents, row height, fonts and path separators, a file's name
+  in the colour of its state and the state's letter on the right; a click on a folder folds or unfolds it and does not select it
+  (Stage, Unstage and the menu act on files only; "Stage all" includes the files of folded folders). By name and by
+  date (modified on disk) they are flat lists naming each file's folder.
 - **Repository log** (Git panel → Log, Compare → Repository log), TortoiseGit-like: the selected commit's whole message,
   hash, parents, author with e-mail and committer; its files; for a file (double click: the changes) Show changes,
   Open this version, Compare with working copy. Two commits selected (Ctrl+click) list the files that differ
@@ -1140,9 +1205,25 @@ device-independent pixels along that axis.
   visible line, and the matching HTML block starts the preview. With the mouse over the preview, vertical wheel
   input scrolls the source. Fenced code maps each rendered line to its source line, including blank lines inside
   the fence. In the Markdown editor, a blank separator at the top of the viewport anchors the preview to the
-  next nonblank source line. Other lines without a more precise anchor use the closest preceding block. Markdown and
-  HTML can end at different source lines on screen because they wrap and lay out content differently. There is no
-  document-wide HTML height estimate or conversion between scrollbar ranges.
+  next nonblank source line. Markdown and HTML can end at different source lines on screen because they wrap and lay
+  out content differently. There is no document-wide HTML height estimate or conversion between scrollbar ranges.
+- **Within a block the preview moves in proportion** (user's report: a Mermaid diagram taller than the window could
+  not be seen below its first screen). The editor's position is a line and how far into it the view starts; a
+  position between the start of a block and the start of the next one (or the end of what is mounted, or of the
+  source) is the same fraction of the way between the two blocks' tops. Before, the preview stood at the top of the
+  block until the next block and then jumped past it.
+- **Room below the text for the rest of the page** (`TailTextEditor.Tail`, user's proposal, of three considered): when
+  the editor is at its end and the page goes on below the preview's view, the editor's scrolling range grows by
+  exactly the hidden part, so it scrolls on (the text moves up into empty space) and the preview follows pixel for
+  pixel to the page's end; a file shorter than the editor's view gets a scrollbar only for that. The room is the
+  page's overflow with the preview at the place of the text's end (`HtmlPreview.OverflowAt`), wherever the editor is,
+  and it is taken again when the editor's size changes: measured only at the end, it stayed that of the old size after
+  a window was enlarged, and the scrollbar changed its length as soon as the user began to move it (user's report).
+  When that part of a long page (in sections) is not mounted, it is measured at the end and kept elsewhere. It is 0
+  without the preview or for another document. Rejected: AvaloniaEdit's `AllowScrollBelowDocument` while the preview is shown (a whole view of
+  empty space whether needed or not, and no end for a block taller than the view at the last line); a scrollbar of
+  the preview's own (a second scroll position, and the height of the whole page is not known while it is mounted in
+  sections).
 
 ---
 
@@ -1203,6 +1284,8 @@ Developer ID signature and notarization need a Mac and an Apple account. Unteste
 | While another document is shown, AvaloniaEdit moves the caret before it clears the old selection; a handler reading the selection then used the old document's offsets, threw, and left the switch half done (Ctrl+N with text selected: the old selection drawn over the new document failed every frame, the window stood still) | the status bar skips a selection beyond the document, and caret/selection handlers never throw into AvaloniaEdit (`Safely`, errors go to the log) |
 | A Tab-once container (the sidebar's tabs) and a focus scope remember their last focused element in attached properties, also a row of a file that has been closed: through the row's DataContext the whole closed document stayed in memory (found with a heap dump: 120 MB for a 30 MB file) | `ForgetRemovedFocus` clears a remembered element that is no longer in the window; closing a document over 4 M characters runs one compacting collection, so the memory goes back at once |
 | On a grid row, `GridTextSelection`'s press handler runs before `MarkdownView`'s and marks the press handled | it leaves a Ctrl+click on a link alone, so the link opens |
+| The scrolling range of a `TextView` cannot be set: it is its private extent, to which it also cuts the offset in `ArrangeOverride` and `MakeVisible` | `TailTextEditor`'s text view implements `IScrollable.Extent` again (the other members map to the inherited explicit ones) and puts the room into the private extent, by reflection, only during those two calls; its measure compares the extent with what it computes itself |
+| TextMate makes a new document's model with the grammar it has and keeps its tokens when the grammar is then set to none | the grammar is set to none before the editor (and the secondary pane) takes another document |
 
 ---
 

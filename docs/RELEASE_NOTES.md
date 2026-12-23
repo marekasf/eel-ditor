@@ -1,5 +1,17 @@
 # Release notes
 
+## Unreleased
+
+- **FIXED:** The HTML preview of a diagram (or picture) taller than the window could not be scrolled to its end. The preview now moves through a tall block as the editor moves through its source lines, and when the editor reaches its end it can scroll on (exactly as far as the rest of the page needs) until the end of the page is in view, also in a short file, and that range follows the window's size at once.
+- **NEW:** Files opened from the Git tab (to see their changes, or with **Preview file**) are only for a look: they are not added to Open files and close when you show another file. Edit one, or choose **Open file** in its menu, to keep it.
+- **NEW:** The Git tab lists the changed files by folder (a tree; a click on a folder folds it), by name or by date, and looks as the Open files tab does.
+- **NEW:** The two lists of the Git tab share their height by a splitter between them, which is remembered.
+- **CHANGED:** The side panel's tabs look like tabs (the chosen one joined to the panel below it), and the ways of listing files are a switch of options (one chosen at a time) in the first row of the Open files and Git tabs, no longer buttons.
+- **FIXED:** Files with very long lines froze the window, from seconds to minutes: comparing a one-line JSON file of a few megabytes, opening a line of 600 000 letters with word wrap, typing in a line of a million characters. Only the first 10 000 characters of a line are drawn now, followed by a mark that says how many more there are (the text stays whole: it is copied, searched and saved as it is). A line over 3 000 characters is not coloured, and a file with a line over 10 000 characters is shown without syntax colouring (Display as turns it on).
+- **FIXED:** More files that froze the window, found by a new test that opens hostile files: a Markdown line of emphasis markers that close nothing (seconds per key press), a long link or paragraph in the HTML preview (minutes; it shows the first 10 000 characters too, and at most 200 columns of a table), a CSV file of 50 000 columns (minutes to open). A CSV file with a row of more than 1 000 fields is now shown as text, and the info bar says why.
+- **FIXED:** A right click on a file in the Git tab showed its changes, and its menu closed at once.
+- **FIXED:** After a Python file, words such as "for" and "and" in a Markdown file were coloured as Python keywords.
+
 ## 1.1.2
 
 - **NEW:** A first package for macOS (Apple silicon and Intel), not yet tested on a Mac and not signed: macOS asks you to allow it the first time (see `README.txt` in the package).

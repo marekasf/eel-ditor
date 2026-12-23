@@ -43,6 +43,29 @@ public static class TableWrap
     }
 
     /// <summary>
+    /// <see cref="BorderAt"/> of every column and of the end (one more than the columns), summed once: asked column by
+    /// column, the sums from the first column took a CSV file of 50 000 columns minutes to show.
+    /// </summary>
+    public static int[] Borders(IReadOnlyList<int> widths)
+    {
+        var borders = new int[widths.Count + 1];
+        for (int c = 0; c < widths.Count; c++) borders[c + 1] = borders[c] + widths[c] + 3;
+        return borders;
+    }
+
+    /// <summary>The column whose border is the last one at or before <paramref name="position"/> (0 before the first).</summary>
+    public static int ColumnAt(int[] borders, double position)
+    {
+        int lo = 0, hi = borders.Length - 2; // the last column
+        while (lo < hi)
+        {
+            int mid = (lo + hi + 1) / 2;
+            if (position >= borders[mid]) lo = mid; else hi = mid - 1;
+        }
+        return Math.Max(0, lo);
+    }
+
+    /// <summary>
     /// Column widths that fit <paramref name="available"/> cells: the natural widths when they fit; otherwise
     /// narrow columns keep their width and the wide ones share the rest equally (as wide as possible).
     /// </summary>

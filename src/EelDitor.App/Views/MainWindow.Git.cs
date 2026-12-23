@@ -9,6 +9,7 @@ using AvaloniaEdit.Document;
 using EelDitor.App.Documents;
 using EelDitor.App.Editor;
 using EelDitor.App.Services;
+using EelDitor.Core.Files;
 using EelDitor.Core.Git;
 using EelDitor.Core.Text;
 
@@ -42,7 +43,13 @@ public partial class MainWindow
         _documentMap.ApplyPalette(Palette);
         MapHost.Child = _documentMap;
 
-        var panel = _gitPanel = new GitPanel();
+        var panel = _gitPanel = new GitPanel
+        {
+            ListMode = Enum.TryParse<FileListMode>(_settings.GitListMode, out var gitMode) ? gitMode : FileListMode.Folders,
+            ListsSplit = _settings.GitListsSplit,
+        };
+        panel.ListModeChanged += mode => _settings.GitListMode = mode.ToString();
+        panel.ListsSplitChanged += split => _settings.GitListsSplit = split;
         panel.RescanRequested += () => UpdateGitPanel(rescan: true);
         panel.RepositorySelected += root =>
         {
@@ -55,6 +62,7 @@ public partial class MainWindow
         panel.DeleteRequested += rows => _ = DeleteFilesAsync(rows.Select(r => r.Entry.FullPath).ToList());
         panel.ShowChangesRequested += row => _ = ShowGitChangesAsync(row);
         panel.OpenRequested += row => _ = OpenGitFileAsync(row);
+        panel.KeepRequested += row => _ = KeepGitFileAsync(row);
         panel.CommitRequested += (message, amend) => _ = CommitAsync(message, amend);
         panel.AmendRequested += () => _ = PrepareAmendAsync();
         panel.PushRequested += () => _ = PushAsync();
@@ -81,19 +89,19 @@ public partial class MainWindow
     internal StackPanel FileListModes { get; } = new();
 
     /// <summary>
-    /// The buttons above the open files, a mini toolbar like the Git tab's: grouped by folder, or one list by name, by
+    /// The options at the top of the open files (as of the Git tab's lists): grouped by folder, or one list by name, by
     /// modification time or by order of opening.
     /// </summary>
     private void SetupFileListModes()
     {
         foreach (var (mode, label) in new[] { (FileListMode.Folders, "Panel.ByFolder"), (FileListMode.Name, "Panel.ByName"), (FileListMode.Modified, "Panel.ByDate"), (FileListMode.Opened, "Panel.ByRecent") })
         {
-            var b = new ToggleButton { Content = Loc.T(label), Focusable = false };
+            var b = new ToggleButton { Content = Loc.T(label) };
             ToolTip.SetTip(b, Loc.T(label + "Tip"));
             b.Click += (_, _) => SetFileListMode(mode);
             _fileListModeButtons.Add((b, mode));
         }
-        FileListModesHost.Child = ButtonBar.Strip(_fileListModeButtons.Select(x => (Button)x.Button).ToList(), FileListModes);
+        FileListModesHost.Child = OptionBar.Row(_fileListModeButtons.Select(x => x.Button).ToList(), FileListModes);
         SetFileListMode(Enum.TryParse<FileListMode>(_settings.FileListMode, out var saved) ? saved : FileListMode.Folders);
     }
 
@@ -669,7 +677,7 @@ public partial class MainWindow
         var e = row.Entry;
         if (e.IsConflict)
         {
-            var doc = _files.FindByPath(e.FullPath) ?? await OpenFileAsync(e.FullPath);
+            var doc = _files.FindByPath(e.FullPath) ?? await OpenFileAsync(e.FullPath, temporary: true);
             if (doc is not null) await CompareConflictSidesAsync(doc);
             return;
         }
@@ -721,24 +729,31 @@ public partial class MainWindow
     private int _gitShowRequest;
 
     /// <summary>
-    /// "Open file" (or a double click) in the git tab: the file in the editor, to edit, not the comparison that
-    /// selecting its row showed (both used to end in the same comparison).
+    /// "Open file" (or a double click) in the git tab: the file in the editor, not the comparison that selecting its
+    /// row showed (both used to end in the same comparison). Opened for a look, as for the comparison: it is not added
+    /// to Open files (user's request) until it is edited or added with <see cref="KeepGitFileAsync"/>.
     /// </summary>
     private async Task OpenGitFileAsync(GitRow row)
     {
         ++_gitShowRequest;
         CloseDiff();
-        if (await OpenFileAsync(row.Entry.FullPath) is { } doc) doc.OpenedToCompare = false; // the user's own now
+        if (File.Exists(row.Entry.FullPath)) await OpenFileAsync(row.Entry.FullPath, temporary: true);
     }
 
-    /// <summary>A file opened only to be compared from the Git tab (see <see cref="EditorDocument.OpenedToCompare"/>).</summary>
-    private async Task<EditorDocument?> OpenToCompareAsync(string path)
+    /// <summary>"Add to Open files" in the git tab: the file opened (shown) as one of the open files.</summary>
+    private async Task KeepGitFileAsync(GitRow row)
     {
-        if (!File.Exists(path)) return null;
-        var doc = await OpenFileAsync(path);
-        if (doc is not null) doc.OpenedToCompare = true;
-        return doc;
+        ++_gitShowRequest;
+        if (!File.Exists(row.Entry.FullPath)) return;
+        bool compared = _diffView is not null && _active is { } shown && FolderFiles.PathComparer.Equals(shown.FilePath, row.Entry.FullPath);
+        if (!compared) CloseDiff();
+        // Shown when it was not: the comparison of it stays when it was being compared.
+        if (await OpenFileAsync(row.Entry.FullPath, activate: !compared) is { } doc) KeepDocument(doc);
     }
+
+    /// <summary>A file opened from the Git tab only to compare it (see <see cref="EditorDocument.Temporary"/>).</summary>
+    private Task<EditorDocument?> OpenToCompareAsync(string path) =>
+        File.Exists(path) ? OpenFileAsync(path, temporary: true) : Task.FromResult<EditorDocument?>(null);
 
     // ---------------------------------------------------------------- file context menu: Git ›
 

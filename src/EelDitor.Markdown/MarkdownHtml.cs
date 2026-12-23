@@ -463,6 +463,15 @@ public static partial class MarkdownHtml
         var open = new List<string>();
         MdStyle current = MdStyle.None;
         string? link = null;
+        // Asked for every character of a link: checked once per address (a check of a 200 000 character address at
+        // each of its characters kept the preview of a line of "www." busy for minutes).
+        string? checkedUrl = null;
+        bool checkedSafe = false;
+        bool IsSafeLink(string u)
+        {
+            if (!ReferenceEquals(u, checkedUrl)) { checkedUrl = u; checkedSafe = SafeUrl(u, image: false); }
+            return checkedSafe;
+        }
 
         void CloseAll()
         {
@@ -528,10 +537,10 @@ public static partial class MarkdownHtml
             var style = MdStyle.None;
             string? url = null;
             foreach (var s in r.StylesAt(i))
-                {
-                    style |= s.Style;
-                    if (s.Style.HasFlag(MdStyle.Link) && SafeUrl(s.Url ?? "", image: false)) url = s.Url;
-                }
+            {
+                style |= s.Style;
+                if (s.Style.HasFlag(MdStyle.Link) && IsSafeLink(s.Url ?? "")) url = s.Url;
+            }
             style &= ~(ignore | MdStyle.Heading | MdStyle.TaskDone | MdStyle.Link | MdStyle.Footnote | MdStyle.Image | MdStyle.Math | MdStyle.Comment | MdStyle.HtmlTag);
             if (style != current || url != link)
             {

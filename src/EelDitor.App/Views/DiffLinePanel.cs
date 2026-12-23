@@ -16,7 +16,9 @@ namespace EelDitor.App.Views;
 /// </summary>
 public sealed class DiffLinePanel : Border
 {
-    private const int MaxChars = 20_000;
+    /// <summary>The characters of a line shown, as in the editors (<see cref="LongLines.ShownLength"/>): wrapped in a text
+    /// block, 20 000 of them kept the window busy for seconds whenever the current line changed.</summary>
+    private const int MaxChars = LongLines.ShownLength;
     private readonly SelectableTextBlock _leftText = Line();
     private readonly SelectableTextBlock _rightText = Line();
     private readonly TextBlock _leftNumber = Number();
@@ -129,8 +131,8 @@ public sealed class DiffLinePanel : Border
         }
         number.Text = (n + 1).ToString();
         string s = doc.GetText(doc.GetLineByNumber(n + 1));
-        bool truncated = s.Length > MaxChars;
-        if (truncated) s = s[..MaxChars];
+        int hidden = Math.Max(0, s.Length - MaxChars);
+        if (hidden > 0) s = s[..MaxChars];
 
         // Changed ranges on this line, merged and sorted.
         var ranges = inline.Where(c => c.Line == n).Select(c => (Start: Math.Min(c.Start, s.Length), End: Math.Min(c.Start + c.Length, s.Length)))
@@ -144,7 +146,9 @@ public sealed class DiffLinePanel : Border
             pos = end;
         }
         if (pos < s.Length) text.Inlines.Add(new Run(s[pos..]));
-        if (truncated) text.Inlines.Add(new Run(" …").Res(TextElement.ForegroundProperty, "DimTextBrush"));
+        if (hidden > 0)
+            text.Inlines.Add(new Run(" " + Services.Loc.T("Editor.LineCut", hidden.ToString("N0"))) { FontStyle = FontStyle.Italic }
+                .Res(TextElement.ForegroundProperty, "DimTextBrush"));
     }
 
     private static string Visible(string changed) => changed.Replace(' ', '·').Replace('\t', '→');

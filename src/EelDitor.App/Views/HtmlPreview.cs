@@ -40,7 +40,7 @@ public sealed partial class HtmlPreview : Border
     public HtmlPreview()
     {
         _content = new StackPanel { Margin = new Thickness(20, 14, 20, 24) };
-        _viewport = new PreviewViewport(OffsetForSourceLine) { Child = _content, ClipToBounds = true };
+        _viewport = new PreviewViewport(OffsetForSourceLine, () => _extraOffset, UpdateOverflow) { Child = _content, ClipToBounds = true };
         _viewport.LayoutUpdated += (_, _) => QueueVisibleSections();
         // A bar with the preview's name and ✕ to close it, like the bar of the current file.
         _close = new Button { Content = "✕", Padding = new Thickness(10, 0), Background = Brushes.Transparent, VerticalAlignment = VerticalAlignment.Stretch };
@@ -69,12 +69,45 @@ public sealed partial class HtmlPreview : Border
 
     internal int RequestedSourceLine => _requestedSourceLine;
     internal double ViewportOffset => _viewport.Offset;
-    internal void FollowSourceLine(int line)
+
+    /// <summary>
+    /// How much of the page lies below the view when it shows the requested source position (pixels; at least 0).
+    /// The source editor adds this much room below its last line, so that the end of the page can be reached.
+    /// </summary>
+    internal double Overflow { get; private set; }
+
+    /// <summary><see cref="Overflow"/> changed (raised after the layout that changed it).</summary>
+    internal event Action? OverflowChanged;
+
+    private double _requestedFraction, _extraOffset;
+    private int _sourceLineCount;
+
+    /// <summary>
+    /// Shows the page from the given source position: <paramref name="line"/> and how far into it
+    /// (<paramref name="fraction"/>, 0–1), then <paramref name="extra"/> pixels further down (the source editor
+    /// scrolled into the room below its last line). <paramref name="lineCount"/> is the source's number of lines.
+    /// </summary>
+    internal void FollowSourceLine(int line, double fraction = 0, double extra = 0, int lineCount = 0)
     {
-        if (_requestedSourceLine == line) return;
+        fraction = double.IsFinite(fraction) ? Math.Clamp(fraction, 0, 1) : 0;
+        extra = double.IsFinite(extra) ? Math.Max(0, extra) : 0;
+        if (_requestedSourceLine == line && Math.Abs(_requestedFraction - fraction) < 1e-6
+            && Math.Abs(_extraOffset - extra) < 0.01 && (lineCount <= 0 || lineCount == _sourceLineCount)) return;
         _requestedSourceLine = line;
+        _requestedFraction = fraction;
+        _extraOffset = extra;
+        if (lineCount > 0) _sourceLineCount = lineCount;
         _viewport.InvalidateArrange();
         QueueVisibleSections();
+    }
+
+    private void UpdateOverflow(double baseOffset)
+    {
+        double overflow = _viewport.Child is { } child
+            ? Math.Max(0, child.DesiredSize.Height - baseOffset - _viewport.Bounds.Height) : 0;
+        if (Math.Abs(overflow - Overflow) < 0.5) return;
+        Overflow = overflow;
+        Dispatcher.UIThread.Post(() => OverflowChanged?.Invoke(), DispatcherPriority.Background);
     }
 
     /// <summary>Renders <paramref name="html"/>; the scroll position is kept, so a live preview does not jump.</summary>
@@ -122,30 +155,79 @@ public sealed partial class HtmlPreview : Border
         _content.Children.Add(new TextBlock { Text = message, Foreground = palette.Dim, TextWrapping = TextWrapping.Wrap, FontStyle = FontStyle.Italic });
     }
 
-    private double OffsetForSourceLine()
+    /// <summary>
+    /// The page's offset for the requested source position, without the extra offset below the source's end.
+    /// A fenced code line has its own row. Otherwise the position lies between the start of the block it is in and
+    /// the start of the next one (or the end of what is mounted), and the offset is taken in the same proportion:
+    /// a block taller than the view (a diagram, a picture) moves along with its source lines instead of standing
+    /// still at its top until the next block, which left its lower part out of reach.
+    /// </summary>
+    private double OffsetForSourceLine() => OffsetForSourceLine(_requestedSourceLine, _requestedFraction, _sourceLineCount);
+
+    private double OffsetForSourceLine(int sourceLine, double fraction, int lineCount)
     {
         // Find a block in the mounted fragment, independently of the total document height.
-        if (_requestedSourceLine <= 1) return 0;
+        if (sourceLine < 1 || sourceLine == 1 && fraction <= 0) return 0;
         foreach (var (line, text) in _sourceCode)
         {
-            int row = _requestedSourceLine - line;
-            if (row < 0 || row >= text.TextLayout.TextLines.Count
+            int row = sourceLine - line;
+            var rows = text.TextLayout.TextLines;
+            if (row < 0 || row >= rows.Count
                 || text.TranslatePoint(default, _content) is not { } position) continue;
-            return Math.Max(0, position.Y + _content.Margin.Top + text.TextLayout.TextLines.Take(row).Sum(line => line.Height));
+            return Math.Max(0, position.Y + _content.Margin.Top + rows.Take(row).Sum(line => line.Height)
+                + fraction * rows[row].Height);
         }
         int bestLine = 0;
         double bestOffset = 0;
         foreach (var (line, control) in _sourceBlocks)
         {
-            if (line > _requestedSourceLine || line < bestLine
+            if (line > sourceLine || line < bestLine
                 || control.TranslatePoint(default, _content) is not { } position) continue;
             bestOffset = line == bestLine ? Math.Min(bestOffset, position.Y) : position.Y;
             bestLine = line;
         }
-        return Math.Max(0, bestOffset + (bestLine > 0 ? _content.Margin.Top : 0));
+        if (bestLine == 0) return 0;
+        int nextLine = int.MaxValue;
+        double nextOffset = 0;
+        foreach (var (line, control) in _sourceBlocks)
+        {
+            if (line <= bestLine || line > nextLine || control.TranslatePoint(default, _content) is not { } position) continue;
+            nextOffset = line == nextLine ? Math.Min(nextOffset, position.Y) : position.Y;
+            nextLine = line;
+        }
+        if (nextLine == int.MaxValue)
+        {
+            nextLine = LineAfterMountedContent(sourceLine, lineCount);
+            nextOffset = _content.Bounds.Height;
+        }
+        double wanted = sourceLine + fraction;
+        if (nextLine > bestLine && nextOffset > bestOffset && wanted > bestLine)
+            bestOffset += (nextOffset - bestOffset) * Math.Min(1, (wanted - bestLine) / (nextLine - bestLine));
+        return Math.Max(0, bestOffset + _content.Margin.Top);
     }
 
-    private sealed class PreviewViewport(Func<double> offset) : Decorator
+    /// <summary>The first source line after what the page has mounted: the next section's, or the line after the source.</summary>
+    private int LineAfterMountedContent(int sourceLine, int lineCount)
+    {
+        if (_mounted.Count > 0 && _sections.IndexOf(_mounted[^1]) is int last and >= 0 && last + 1 < _sections.Count)
+            return _sections[last + 1].Section.FirstLine;
+        return Math.Max(lineCount, sourceLine) + 1;
+    }
+
+    /// <summary>
+    /// <see cref="Overflow"/> as it would be with the page shown from the given source position (the editor's end),
+    /// whatever it shows now; null when that part of the page is not mounted (a long page in sections, far from it).
+    /// </summary>
+    internal double? OverflowAt(int line, double fraction, int lineCount)
+    {
+        if (_sections.Count > 0
+            && (_mounted.Count == 0 || _mounted[^1] != _sections[^1] || _mounted[0].Section.FirstLine > line))
+            return null;
+        return Math.Max(0, _content.DesiredSize.Height - OffsetForSourceLine(line, Math.Clamp(fraction, 0, 1), lineCount)
+            - _viewport.Bounds.Height);
+    }
+
+    private sealed class PreviewViewport(Func<double> offset, Func<double> extra, Action<double> arranged) : Decorator
     {
         private readonly TranslateTransform _translation = new();
         public double Offset => -_translation.Y;
@@ -163,7 +245,9 @@ public sealed partial class HtmlPreview : Border
             child.RenderTransformOrigin = RelativePoint.TopLeft;
             child.RenderTransform = _translation;
             child.Arrange(new Rect(0, 0, finalSize.Width, child.DesiredSize.Height));
-            _translation.Y = -offset();
+            double start = offset();
+            _translation.Y = -(start + extra());
+            arranged(start);
             return finalSize;
         }
     }
@@ -484,7 +568,7 @@ internal sealed class HtmlRenderer
 
         var grid = new Grid();
         var taken = new HashSet<(int, int)>();
-        int columns = 0, totalRows = rows.Count;
+        int columns = 0, totalRows = rows.Count, hiddenColumns = 0;
         for (int r = 0; r < rows.Count; r++)
         {
             await YieldIfNeeded();
@@ -495,6 +579,11 @@ internal sealed class HtmlRenderer
             {
                 await YieldIfNeeded();
                 while (taken.Contains((r, col))) col++;
+                if (col >= MaxTableColumns)
+                {
+                    hiddenColumns = Math.Max(hiddenColumns, rows[r].Elements.Count(c => c.Name is "td" or "th") - MaxTableColumns);
+                    break;
+                }
                 int colSpan = Math.Clamp(int.TryParse(cell.Attr("colspan"), out int cs) ? cs : 1, 1, 100);
                 int rowSpan = Math.Clamp(int.TryParse(cell.Attr("rowspan"), out int rs) ? rs : 1, 1, 1000);
                 totalRows = Math.Max(totalRows, r + rowSpan);
@@ -529,6 +618,12 @@ internal sealed class HtmlRenderer
             VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
             Content = new Border { BorderBrush = Palette.Dim, BorderThickness = new Thickness(1, 1, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, Child = grid },
         });
+        if (hiddenColumns > 0)
+            panel.Children.Add(new TextBlock
+            {
+                Text = Services.Loc.T("Preview.ColumnsCut", hiddenColumns.ToString("N0")), Foreground = Palette.Dim,
+                FontStyle = FontStyle.Italic, FontSize = FontSize * 0.9, Margin = new Thickness(0, 2, 0, 0),
+            });
         return panel;
     }
 
@@ -540,6 +635,7 @@ internal sealed class HtmlRenderer
         // Markdown emits one terminator per source line, including blank lines inside a fence.
         if (markdown && text.EndsWith('\n')) text = text[..^1];
         else if (!markdown) text = text.TrimEnd('\r', '\n');
+        text = CutLongLines(text);
         var block = new SelectableTextBlock { Text = text, FontFamily = MonoFont, FontSize = FontSize,
             Foreground = Palette.Foreground, TextWrapping = TextWrapping.NoWrap };
         if (markdown && SourceLine?.Invoke(element) is int source) SourceCode.Add((source + 1, block));
@@ -555,6 +651,24 @@ internal sealed class HtmlRenderer
             },
         };
     }
+
+    /// <summary>Lines of code longer than <see cref="LongLines.ShownLength"/>: their beginning and the mark, as in the editor.</summary>
+    private static string CutLongLines(string text)
+    {
+        if (text.Length <= LongLines.ShownLength) return text;
+        var lines = text.Split('\n');
+        if (lines.All(l => l.Length <= LongLines.ShownLength)) return text;
+        for (int i = 0; i < lines.Length; i++)
+            if (lines[i].Length > LongLines.ShownLength)
+                lines[i] = lines[i][..LongLines.ShownLength] + " " + Services.Loc.T("Editor.LineCut", (lines[i].Length - LongLines.ShownLength).ToString("N0"));
+        return string.Join('\n', lines);
+    }
+
+    /// <summary>
+    /// The columns of a table that are drawn; a note under it counts the rest. A table of 3 000 columns (66 000 cells)
+    /// took the preview half a minute.
+    /// </summary>
+    internal const int MaxTableColumns = 200;
 
     // ------------------------------------------------------------------ inline
 
@@ -625,6 +739,12 @@ internal sealed class HtmlRenderer
         private readonly List<(int Start, int End, string Url)> _links = [];
         private int _length;
         private bool _lastSpace = true;
+
+        /// <summary>
+        /// Characters past <see cref="LongLines.ShownLength"/>: not drawn, only counted for the mark at the end, as in the
+        /// editor. A paragraph of one link of 200 000 characters kept the preview busy for minutes.
+        /// </summary>
+        private int _hidden;
         private bool _hasContent;
         private readonly List<string> _anchors = [];
 
@@ -666,6 +786,13 @@ internal sealed class HtmlRenderer
             }
             if (sb.Length == 0) return;
             string all = sb.ToString();
+            if (_length + all.Length > LongLines.ShownLength)
+            {
+                int room = Math.Max(0, LongLines.ShownLength - _length);
+                _hidden += all.Length - room;
+                if (room == 0) return;
+                all = all[..room];
+            }
             // Symbols and emoji in bold text stay at normal weight (see SymbolText: bold made them white, for good).
             var pieces = s.Bold && Editor.SymbolText.HasSymbol(all) ? Editor.SymbolText.Runs(all).ToList() : [(0, all.Length, false)];
             foreach (var (start, length, symbols) in pieces)
@@ -677,6 +804,7 @@ internal sealed class HtmlRenderer
 
         public void AddBreak(Style s)
         {
+            if (_hidden > 0) { _hidden += BreakLength; return; }
             Append("\n", s);
             _length += BreakLength;
             _lastSpace = true;
@@ -714,6 +842,7 @@ internal sealed class HtmlRenderer
 
         public void AddControl(Control control)
         {
+            if (_hidden > 0) { _hidden++; return; }
             EndRun();
             var container = new InlineUIContainer(control);
             _block.Inlines!.Add(container);
@@ -724,6 +853,7 @@ internal sealed class HtmlRenderer
 
         public void AddTo(Panel target)
         {
+            if (_hidden > 0) Append(" " + Services.Loc.T("Editor.LineCut", _hidden.ToString("N0")), _lastStyle with { Dim = true, Italic = true, Link = null });
             EndRun();
             if (!_hasContent)
             {

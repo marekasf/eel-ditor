@@ -56,7 +56,7 @@ public class GitConsoleTests
     private static GitPanel Panel(MainWindow w) => w.GetVisualDescendants().OfType<GitPanel>().Single();
 
     private static IEnumerable<GitRow> Rows(MainWindow w, bool staged) =>
-        Panel(w).GetVisualDescendants().OfType<ListBox>().ElementAt(staged ? 1 : 0).ItemsSource as IEnumerable<GitRow> ?? [];
+        GitPanel.AllRows(Panel(w).GetVisualDescendants().OfType<ListBox>().ElementAt(staged ? 1 : 0));
 
     private static void Click(MainWindow w, string label) =>
         Panel(w).GetVisualDescendants().OfType<Button>().First(b => (b.Content as string) == label)
@@ -110,7 +110,7 @@ public class GitConsoleTests
         Panel(w).SelectRows(staged: true, _ => true);
         Until(() => w.CurrentDiffView is not null);
         // The compared file is opened (the active document), but only to compare it.
-        Assert.True(Assert.Single(docs).OpenedToCompare);
+        Assert.True(Assert.Single(docs).Temporary);
         Assert.Equal(file, ((OpenFilesModel)w.DataContext!).Active?.FilePath);
         for (int i = 0; i < 100; i++) { Dispatcher.UIThread.RunJobs(); Thread.Sleep(20); } // a delayed session save
         w.Close();

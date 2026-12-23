@@ -21,6 +21,10 @@ internal sealed class LongLineGenerators(TextView textView) : IVisualLineTransfo
     /// <summary>Long lines get their generated elements (false: AvaloniaEdit's plain text).</summary>
     public static bool Supported => SetTextRunProperties is not null;
 
+    /// <summary>Gives a new element its text run properties (see <see cref="Supported"/>).</summary>
+    public static void SetProperties(VisualLineElement element, VisualLineElementTextRunProperties properties) =>
+        SetTextRunProperties!.Invoke(element, [properties]);
+
     public void Transform(ITextRunConstructionContext context, IList<VisualLineElement> elements)
     {
         var visual = context.VisualLine;
@@ -32,8 +36,9 @@ internal sealed class LongLineGenerators(TextView textView) : IVisualLineTransfo
         foreach (var g in generators) g.StartGeneration(context);
         try
         {
-            // AvaloniaEdit's VisualLine.PerformVisualElementConstruction, for one document line.
-            int offset = line.Offset, end = line.Offset + line.Length, ask = 0;
+            // AvaloniaEdit's VisualLine.PerformVisualElementConstruction, for one document line; only for its drawn
+            // part (LongLineCut makes the rest one mark).
+            int offset = line.Offset, end = line.Offset + Math.Min(line.Length, LongLines.ShownLength), ask = 0;
             // A generator is asked again only when its last answer is behind: an answer is the first offset it wants
             // from where it was asked, so it stands until that point (as in AvaloniaEdit's own loop). Asked again at
             // every piece, a generator that looks ahead to the line's end took time by the square of the pieces.
@@ -57,7 +62,7 @@ internal sealed class LongLineGenerators(TextView textView) : IVisualLineTransfo
                 {
                     if (interest[i] != offset || generators[i].ConstructElement(offset) is not { } element) continue;
                     // An element reaching past the line (a fold) would change the visual line: not supported here.
-                    if (offset + element.DocumentLength > end) return;
+                    if (offset + element.DocumentLength > line.EndOffset) return;
                     built.Add(element);
                     if (element.DocumentLength > 0)
                     {
@@ -72,6 +77,9 @@ internal sealed class LongLineGenerators(TextView textView) : IVisualLineTransfo
         {
             foreach (var g in generators) g.FinishGeneration();
         }
+        // The part that is not drawn, as plain text for LongLineCut.
+        int builtEnd = line.Offset + built.Sum(e => e.DocumentLength);
+        if (builtEnd < line.EndOffset) built.Add(new VisualLineText(visual, line.EndOffset - builtEnd));
         if (built.Sum(e => e.DocumentLength) != elements.Sum(e => e.DocumentLength)) return;
         var properties = elements[0].TextRunProperties;
         foreach (var e in built) SetTextRunProperties!.Invoke(e, [new VisualLineElementTextRunProperties(properties)]);

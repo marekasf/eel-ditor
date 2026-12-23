@@ -20,7 +20,9 @@ decision is made or changed, add it there with the reason.
   test. `SimulateCrashForTests()` leaves a window's backups for the next window to restore.
 - Tests must use `SettingsStore.UseDirectory(TestDirs.New())`.
 - Random-key explorer: `EELDITOR_EXPLORE=1` (also `NavigationExplorer`: random walks between files and comparisons;
-  `MarkdownFileExplorer`: hostile Markdown texts shown, browsed and previewed, `EELDITOR_EXPLORE_COUNT` texts).
+  `MarkdownFileExplorer`: hostile Markdown texts shown, browsed and previewed, `EELDITOR_EXPLORE_COUNT` texts;
+  `HostileFileExplorer`: huge and pathological files through every feature, failing on a step that keeps the window
+  busy over 15 s, `EELDITOR_EXPLORE_ONLY=<part of a file name>` for one; check what it finds in the real app).
 - Headless tests use a stub text shaper: timings of text layout (long lines, emoji) differ from the real app's Skia.
 - Renderer exceptions only show when a frame is drawn: `AvaloniaHeadlessPlatform.ForceRenderTimerTick()`.
 - Installer: `.\build-installer.ps1` (Inno Setup 6).

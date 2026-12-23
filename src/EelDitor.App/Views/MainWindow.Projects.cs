@@ -62,7 +62,7 @@ public partial class MainWindow
         foreach (var path in open)
         {
             if (await OpenFileAsync(path, activate: false) is not { } doc) continue;
-            doc.OpenedToCompare = false;
+            doc.Temporary = false;
             first ??= doc;
             opened++;
         }

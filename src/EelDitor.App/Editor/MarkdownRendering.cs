@@ -591,7 +591,7 @@ public sealed class MarkdownView : IDisposable
         {
             double cw = tv.WideSpaceWidth;
             double x0 = visual.GetVisualPosition(0, VisualYPosition.LineTop).X - tv.ScrollOffset.X;
-            double left = x0 + TableWrap.BorderAt(layout.Widths, cellIndex) * cw;
+            double left = x0 + layout.Borders[Math.Min(cellIndex, layout.Widths.Length)] * cw;
             double width = (layout.Widths[Math.Min(cellIndex, layout.Widths.Length - 1)] + 3) * cw;
             double lh = tv.DefaultLineHeight;
             bool header = row.LineIndex == table.FirstLine;
@@ -643,9 +643,7 @@ public sealed class MarkdownView : IDisposable
         if (visual is null || visual.Elements.Count == 0 || visual.Elements[0] is not TableRowElement el) return null;
         double x0 = visual.GetVisualPosition(0, VisualYPosition.LineTop).X;
         int ch = (int)Math.Floor((p.X - x0) / tv.WideSpaceWidth);
-        var widths = el.Layout.Widths;
-        int cell = 0;
-        while (cell + 1 < widths.Length && ch >= TableWrap.BorderAt(widths, cell + 1)) cell++;
+        int cell = TableWrap.ColumnAt(el.Layout.Borders, ch);
         // Where in the cell's shown text: the cell editor puts its caret there.
         int drawn = (int)Math.Floor((p.Y - visual.VisualTop) / Math.Max(1, tv.DefaultLineHeight));
         int? offset = el.Hit((p.X - x0) / Math.Max(1, tv.WideSpaceWidth), drawn) is { } hit && hit.Cell == cell ? hit.Offset : null;
@@ -827,8 +825,9 @@ public sealed class MarkdownView : IDisposable
         }
         if (_csv is { } csv)
         {
-            var model = CsvDocument.Parse(Source, csv.Delimiter, csv.Header, out bool multiLine);
+            var model = CsvDocument.Parse(Source, csv.Delimiter, csv.Header, out bool multiLine, out var tooWide);
             CsvMultiLine = multiLine;
+            CsvTooWide = tooWide;
             return model;
         }
         return _cellContent ? MarkdownDocument.ParseCell(Source) : MarkdownDocument.Parse(Source);
@@ -847,6 +846,9 @@ public sealed class MarkdownView : IDisposable
 
     /// <summary>The CSV file has a field over several lines: it is shown as plain text.</summary>
     public bool CsvMultiLine { get; private set; }
+
+    /// <summary>A row of the CSV file has more than <see cref="CsvDocument.MaxColumns"/> fields (its line and count): it is shown as plain text.</summary>
+    public (int Line, int Fields)? CsvTooWide { get; private set; }
 
     /// <summary>
     /// The rows of the CSV table without the usual number of fields (checked once per model), or null when this is
@@ -1605,7 +1607,11 @@ internal static class ImageCache
 
 
 /// <summary>Column widths of a table drawn as a grid, for a given available width.</summary>
-internal sealed record TableGridLayout(int[] Widths, int Available);
+internal sealed record TableGridLayout(int[] Widths, int Available)
+{
+    /// <summary>The border positions (<see cref="TableWrap.Borders"/>), summed once.</summary>
+    public int[] Borders { get; } = TableWrap.Borders(Widths);
+}
 
 /// <summary>
 /// Word wrap on: every table row is replaced by one element that draws the row as a grid with wrapped cells,
@@ -1740,12 +1746,12 @@ internal sealed class TableRowElement(int documentLength, TableGridLayout layout
 
     /// <summary>Character column where text line <paramref name="line"/> of <paramref name="cell"/> is drawn.</summary>
     private int ColumnOf(int cell, int line) =>
-        Lines[TopLines + line].Cells is { } parts && cell < parts.Count ? parts[cell].Column : TableWrap.BorderAt(Layout.Widths, cell) + 2;
+        Lines[TopLines + line].Cells is { } parts && cell < parts.Count ? parts[cell].Column : Layout.Borders[cell] + 2;
 
     internal int SingleLineIndent(int cell, int? draftWidth)
     {
         if (cell >= cells.Count || cells[cell].Ranges.Count != 1) return 0;
-        if (draftWidth is not int width) return ColumnOf(cell, 0) - TableWrap.BorderAt(Layout.Widths, cell) - 2;
+        if (draftWidth is not int width) return ColumnOf(cell, 0) - Layout.Borders[cell] - 2;
         int free = Math.Max(0, Layout.Widths[cell] - width);
         return aligns[cell] switch { ColumnAlignment.Right => free, ColumnAlignment.Center => free / 2, _ => 0 };
     }
@@ -1763,8 +1769,8 @@ internal sealed class TableRowElement(int documentLength, TableGridLayout layout
         if (cell < 0 || cell >= Layout.Widths.Length) return null;
         int firstText = Lines.FindIndex(l => l.Cells is not null), lastText = Lines.FindLastIndex(l => l.Cells is not null);
         if (firstText < 0) return null;
-        double left = (TableWrap.BorderAt(Layout.Widths, cell) + 0.5) * charWidth;
-        double right = (TableWrap.BorderAt(Layout.Widths, cell + 1) + 0.5) * charWidth;
+        double left = (Layout.Borders[cell] + 0.5) * charWidth;
+        double right = (Layout.Borders[cell + 1] + 0.5) * charWidth;
         double top = (firstText - 0.5) * lineHeight, bottom = (lastText + 1.5) * lineHeight;
         return new Rect(left, top, right - left, bottom - top);
     }
@@ -1772,9 +1778,7 @@ internal sealed class TableRowElement(int documentLength, TableGridLayout layout
     public (int Cell, int Offset)? Hit(double column, int drawnLine)
     {
         if (kind == MdLineKind.TableSeparator || cells.Count == 0) return null;
-        var widths = Layout.Widths;
-        int cell = 0;
-        while (cell + 1 < widths.Length && column >= TableWrap.BorderAt(widths, cell + 1)) cell++;
+        int cell = TableWrap.ColumnAt(Layout.Borders, column);
         var g = cells[cell];
         int line = drawnLine - TopLines;
         if (line < 0) return (cell, 0);
@@ -1799,9 +1803,7 @@ internal sealed class TableRowElement(int documentLength, TableGridLayout layout
     public (int Cell, int Index)? CharAt(double column, int drawnLine)
     {
         if (kind == MdLineKind.TableSeparator || cells.Count == 0) return null;
-        var widths = Layout.Widths;
-        int cell = 0;
-        while (cell + 1 < widths.Length && column >= TableWrap.BorderAt(widths, cell + 1)) cell++;
+        int cell = TableWrap.ColumnAt(Layout.Borders, column);
         if (cell >= cells.Count) return null;
         var g = cells[cell];
         int line = drawnLine - TopLines;
@@ -1867,6 +1869,7 @@ internal static class BoxLines
             return lines;
         }
         if (first) lines.Add(new Line(Rule('+', '-', '+', '+'), true, null));
+        var borders = TableWrap.Borders(widths);
         int height = Math.Max(Math.Max(1, minimumLines), cells.Max(c => c.Count));
         for (int l = 0; l < height; l++)
         {
@@ -1876,12 +1879,12 @@ internal static class BoxLines
                 var text = l < cells[c].Count ? cells[c][l] : new StyledLine("", []);
                 int free = Math.Max(0, widths[c] - TextWidth.Of(text.Text));
                 int shift = aligns[c] switch { ColumnAlignment.Right => free, ColumnAlignment.Center => free / 2, _ => 0 };
-                parts.Add((TableWrap.BorderAt(widths, c) + 2 + shift, text));
+                parts.Add((borders[c] + 2 + shift, text));
             }
             // The vertical borders as a line of its own: │ at every border position.
             var border = new char[TableWrap.GridWidth(widths)];
             Array.Fill(border, ' ');
-            for (int c = 0; c <= widths.Length; c++) border[TableWrap.BorderAt(widths, c)] = '|';
+            for (int c = 0; c <= widths.Length; c++) border[borders[c]] = '|';
             lines.Add(new Line(new string(border), false, parts));
         }
         if (kind == MdLineKind.TableHeader && headerRule && !last)
@@ -1897,7 +1900,14 @@ internal sealed class TableRowRun(TextRunProperties properties, double charWidth
 {
     public override TextRunProperties Properties { get; } = properties;
 
-    private readonly int _columns = lines.Count == 0 ? 1 : lines.Max(l => l.Text.Length);
+    /// <summary>
+    /// The columns drawn: as in a line of text (<see cref="LongLineCut"/>), only the first
+    /// <see cref="LongLines.ShownLength"/>; the frame lines end with "…" there. A row of a CSV file of 50 000 columns,
+    /// 200 000 characters wide, was shaped again at every frame and took two minutes to show.
+    /// </summary>
+    private readonly int _columns = Math.Min(lines.Count == 0 ? 1 : lines.Max(l => l.Text.Length), LongLines.ShownLength + 1);
+
+    private static string Shown(string frame) => frame.Length > LongLines.ShownLength ? frame[..LongLines.ShownLength] + "…" : frame;
 
     public override Size Size => new(_columns * charWidth, Math.Max(1, lines.Count) * lineHeight);
 
@@ -1993,13 +2003,14 @@ internal sealed class TableRowRun(TextRunProperties properties, double charWidth
         Typeface Face(FontStyle style, FontWeight weight) =>
             faces.TryGetValue((style, weight), out var f) ? f : faces[(style, weight)] = new Typeface(tf.FontFamily, style, weight, tf.Stretch);
         // The missing or extra fields of an irregular CSV row: tinted on every text line between their borders.
-        if (flagged is var (from, to) && widths is not null)
+        int[]? borders = flagged is not null && widths is not null ? TableWrap.Borders(widths) : null;
+        if (flagged is var (from, to) && borders is not null)
             for (int i = 0; i < lines.Count; i++)
             {
                 if (lines[i].Cells is null) continue;
-                for (int c = from; c < Math.Min(to, widths.Length); c++)
+                for (int c = from; c < Math.Min(to, borders.Length - 1) && borders[c] < LongLines.ShownLength; c++)
                 {
-                    int left = TableWrap.BorderAt(widths, c) + 1, right = TableWrap.BorderAt(widths, c + 1);
+                    int left = borders[c] + 1, right = borders[c + 1];
                     fills.Add((palette.Warning, new Rect(left * charWidth, i * lineHeight, (right - left) * charWidth, lineHeight)));
                 }
             }
@@ -2007,7 +2018,7 @@ internal sealed class TableRowRun(TextRunProperties properties, double charWidth
         {
             var line = lines[i];
             double y = i * lineHeight;
-            var frame = Frame(line.Text, tf, size, palette.Dim, culture);
+            var frame = Frame(Shown(line.Text), tf, size, palette.Dim, culture);
             double dy = (lineHeight - frame.Height) / 2;
             texts.Add((frame, new Point(0, y + dy), 1));
             if (line.Cells is null) continue;
@@ -2015,11 +2026,12 @@ internal sealed class TableRowRun(TextRunProperties properties, double charWidth
             {
                 // Runs of equal style, drawn like the Markdown colorizer draws them in the text.
                 int x = column, k = 0;
-                while (k < text.Text.Length)
+                while (k < text.Text.Length && x < LongLines.ShownLength)
                 {
                     var style = text.Styles[k];
                     int j = k + 1;
                     while (j < text.Text.Length && text.Styles[j] == style) j++;
+                    j = Math.Min(j, k + LongLines.ShownLength - x);
                     string run = text.Text[k..j].Replace('\t', ' ');
                     int width = TextWidth.Of(run);
                     bool isBold = kind == MdLineKind.TableHeader || style.HasFlag(MdStyle.Bold);

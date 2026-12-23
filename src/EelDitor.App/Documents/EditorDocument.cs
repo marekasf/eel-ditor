@@ -206,10 +206,12 @@ public sealed partial class EditorDocument : ObservableObject
     public bool? CsvHeader { get; set; }
 
     /// <summary>
-    /// Opened by the Git tab only to compare it (not by the user): in a window started on a repository it does not
-    /// make the window save its session over the user's.
+    /// Opened from the Git tab for a look (its changes, or the file itself), not by the user: it is not listed in Open
+    /// files, not kept in the session, and closed when another document is shown. It becomes the user's own (listed)
+    /// when edited, opened in another way, or added to Open files from the Git tab's menu. In a window started on a
+    /// repository it does not make the window save its session over the user's.
     /// </summary>
-    public bool OpenedToCompare { get; set; }
+    public bool Temporary { get; set; }
 
     /// <summary>
     /// Closed by the user. What still holds the document (a search result, a file's history, work that was waiting for

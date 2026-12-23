@@ -108,4 +108,23 @@ public class TableWrapStyleTests
         Assert.Equal(["ala,", "ma", "kota"], TableWrap.WrapCell("ala, ma kota", 6));
         Assert.Equal(["ab", "1,572"], TableWrap.WrapCell("ab 1,572", 5)); // a number is one word
     }
+
+    [Fact]
+    public void TheBordersSummedOnce_AreTheBordersAskedOneByOne()
+    {
+        // Asked column by column from the first, the borders of a CSV file of 50 000 columns took minutes.
+        var rnd = new Random(3);
+        for (int n = 0; n < 200; n++)
+        {
+            int[] widths = Enumerable.Range(0, rnd.Next(0, 12)).Select(_ => rnd.Next(0, 9)).ToArray();
+            int[] borders = TableWrap.Borders(widths);
+            for (int c = 0; c <= widths.Length; c++) Assert.Equal(TableWrap.BorderAt(widths, c), borders[c]);
+            for (double x = -2; x <= TableWrap.GridWidth(widths) + 2; x += 0.5)
+            {
+                int cell = 0;
+                while (cell + 1 < widths.Length && x >= TableWrap.BorderAt(widths, cell + 1)) cell++;
+                Assert.Equal(cell, TableWrap.ColumnAt(borders, x));
+            }
+        }
+    }
 }

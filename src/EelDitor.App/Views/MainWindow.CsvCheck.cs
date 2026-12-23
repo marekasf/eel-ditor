@@ -19,6 +19,8 @@ public partial class MainWindow
             int? line = CsvDocument.FirstOpenQuote(view.Source, view.Csv!.Delimiter);
             return (Loc.T("Csv.MultiLine", (line ?? 0) + 1), line, false);
         }
+        if (view.CsvTooWide is var (wideLine, fields))
+            return (Loc.T("Csv.TooWide", wideLine + 1, fields.ToString("N0"), CsvDocument.MaxColumns.ToString("N0")), wideLine, false);
         if (view.CsvIssues is not { Count: > 0 } issues || model.Tables is not [var table]) return null;
         var parts = new List<string>();
         if (issues.TooFew.Count > 0) parts.Add(Loc.T("Csv.TooFew", issues.TooFew.Count));

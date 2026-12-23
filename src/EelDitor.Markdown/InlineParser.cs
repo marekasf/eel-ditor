@@ -12,6 +12,10 @@ public static class InlineParser
     /// <param name="CanClose">The run could close emphasis too (it is between two letters, say).</param>
     private readonly record struct Delim(int Pos, int Length, char Ch, bool CanClose = false);
 
+    /// <summary>For tests, on this thread: the openers of emphasis searched down to the bottom of the stack every time,
+    /// to show that the "openers bottom" changes no result.</summary>
+    [ThreadStatic] internal static bool SearchWholeStack;
+
     public static void Parse(string line, int start, int end, LineRender into, MdStyle baseStyle = MdStyle.None)
     {
         // Pass 1: code spans and links are opaque to emphasis.
@@ -179,6 +183,11 @@ public static class InlineParser
         // Pass 2: emphasis, skipping opaque regions.
         opaque.Sort();
         var stack = new List<Delim>();
+        // CommonMark's "openers bottom": after a closer of a kind found no opener, the openers below the stack's top then
+        // cannot match a closer of that kind either, so the next one looks only above them. Searched down to the bottom
+        // each time, a line of 20 000 unmatched "_" before "*" closers took seconds at each key press. Kind: the
+        // character, the run length up to 3 (the "rule of 3" below depends on it) and whether the closer can open.
+        Dictionary<(char, int, bool), int>? bottoms = null;
         i = start;
         int oi = 0;
         while (i < end)
@@ -207,8 +216,10 @@ public static class InlineParser
             int pos = i, remaining = run;
             if (canClose)
             {
+                var kind = (c, Math.Min(run, 3), canOpen);
+                int bottom = !SearchWholeStack && bottoms is not null && bottoms.TryGetValue(kind, out int b) ? Math.Min(b, stack.Count) : 0;
                 // Match against openers from the top of the stack.
-                for (int s = stack.Count - 1; s >= 0 && remaining > 0; s--)
+                for (int s = stack.Count - 1; s >= bottom && remaining > 0; s--)
                 {
                     var op = stack[s];
                     if (op.Ch != c) continue;
@@ -229,8 +240,15 @@ public static class InlineParser
                     else { stack.RemoveAt(s); }
                     pos += use;
                     remaining -= use;
+                    // The stack changed at s and above: no kind's bottom may stay above s.
+                    if (bottoms is not null)
+                        foreach (var key in bottoms.Keys.ToList())
+                            if (bottoms[key] > s) bottoms[key] = s;
+                    bottom = Math.Min(bottom, s);
                     s = stack.Count; // restart search from the (new) top
                 }
+                // Nothing (more) for this closer among the openers now on the stack.
+                if (remaining > 0) (bottoms ??= [])[kind] = stack.Count;
             }
             if (remaining > 0 && canOpen) stack.Add(new Delim(pos, remaining, c, canClose));
             i += run;

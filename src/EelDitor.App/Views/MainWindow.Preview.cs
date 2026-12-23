@@ -52,12 +52,19 @@ public partial class MainWindow
             e.Handled = true;
         };
         _preview.CloseRequested += () => SetPreviewVisible(false);
+        _preview.OverflowChanged += UpdateEditorTail;
         PreviewHost.Child = _preview;
         _previewWait = new DispatcherTimer(DispatcherPriority.Background);
         _previewWait.Tick += (_, _) => { _previewWait.Stop(); PostPreview(); };
         Editor.TextChanged += OnPreviewTextChanged;
         Editor.DocumentChanged += (_, _) => SchedulePreview();
         Editor.TextArea.TextView.ScrollOffsetChanged += PreviewEditorScrolled;
+        // A resized editor has another end (and the same offset, so no scroll event): the preview's start and the
+        // room below the text are taken again.
+        Editor.TextArea.TextView.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == BoundsProperty) PreviewEditorScrolled(null, EventArgs.Empty);
+        };
         // A minimized window draws nothing: the preview catches up when the window is shown again.
         PropertyChanged += (_, e) =>
         {
@@ -83,12 +90,34 @@ public partial class MainWindow
 
     private void OnPreviewTextChanged(object? sender, EventArgs e) => SchedulePreview(tryLocalEdit: true);
 
-    private int VisiblePreviewSourceLine()
+    private int VisiblePreviewSourceLine() => PreviewSourcePosition().Line;
+
+    /// <summary>
+    /// Where the preview starts: the first line in the editor's view and how far into it the view starts (0–1), and,
+    /// when the editor is scrolled into the room below its last line (<see cref="TailTextEditor.Tail"/>), how far
+    /// into that room: the preview then stays at the place of the text's end and moves on by as many pixels.
+    /// </summary>
+    private (int Line, double Fraction, double Extra) PreviewSourcePosition()
     {
         var tv = Editor.TextArea.TextView;
-        if (tv.Document is null) return 1;
-        var line = tv.GetDocumentLineByVisualTop(tv.VerticalOffset + 0.01);
-        if (line is null) return 1;
+        if (tv.Document is null) return (1, 0, 0);
+        double offset = tv.VerticalOffset, extra = 0, end = Editor.TextEnd;
+        if (Editor.Tail > 0 && offset > end)
+        {
+            extra = offset - end;
+            offset = end;
+        }
+        var (line, fraction) = SourcePositionAt(offset);
+        return (line, fraction, extra);
+    }
+
+    /// <summary>The source position of the editor's view when scrolled to <paramref name="offset"/> (see above).</summary>
+    private (int Line, double Fraction) SourcePositionAt(double offset)
+    {
+        var tv = Editor.TextArea.TextView;
+        if (tv.Document is null) return (1, 0);
+        var line = tv.GetDocumentLineByVisualTop(offset + 0.01);
+        if (line is null) return (1, 0);
         // A blank Markdown separator has no HTML of its own. Start at the next block rather than
         // putting the entire preceding paragraph above the first visible text in the editor.
         if (_markdown is { } markdown && ReferenceEquals(markdown.Document, tv.Document)
@@ -96,9 +125,33 @@ public partial class MainWindow
             && markdown.Model.GetLine(line.LineNumber - 1).Kind != MdLineKind.Code)
         {
             for (var next = line.NextLine; next is not null; next = next.NextLine)
-                if (!string.IsNullOrWhiteSpace(markdown.Document.GetText(next))) return next.LineNumber;
+                if (!string.IsNullOrWhiteSpace(markdown.Document.GetText(next))) return (next.LineNumber, 0);
         }
-        return line.LineNumber;
+        double top = tv.GetVisualTopByDocumentLine(line.LineNumber);
+        double bottom = line.LineNumber < tv.Document.LineCount ? tv.GetVisualTopByDocumentLine(line.LineNumber + 1) : tv.DocumentHeight;
+        double fraction = bottom > top ? Math.Clamp((offset - top) / (bottom - top), 0, 1) : 0;
+        return (line.LineNumber, fraction);
+    }
+
+    /// <summary>
+    /// Gives the editor room below its last line for the part of the page the preview cannot show otherwise:
+    /// the page's overflow with the preview at the place of the text's end (<see cref="HtmlPreview.OverflowAt"/>),
+    /// wherever the editor is, so the scrollbar is right as soon as the window or the page changes, not only after
+    /// the next scroll. When that part of a long page is not mounted, the room is measured only at the end (or in
+    /// it) and kept elsewhere.
+    /// </summary>
+    private void UpdateEditorTail()
+    {
+        if (_preview is null || !PreviewVisible || !_previewHasContent || _active is null)
+        {
+            Editor.Tail = 0;
+            return;
+        }
+        var (line, fraction) = SourcePositionAt(Editor.TextEnd);
+        if (_preview.OverflowAt(line, fraction, Editor.Document?.LineCount ?? 0) is { } overflow)
+            Editor.Tail = overflow;
+        else if (Editor.TextArea.TextView.VerticalOffset >= Editor.TextEnd - 0.5)
+            Editor.Tail = _preview.Overflow;
     }
 
     private double EditorOffsetOfSourceLine(double sourceLine)
@@ -124,8 +177,10 @@ public partial class MainWindow
 
     private void SyncPreviewFromEditor()
     {
-        if (PreviewVisible && _previewHasContent)
-            _preview?.FollowSourceLine(VisiblePreviewSourceLine());
+        if (!PreviewVisible || !_previewHasContent || _preview is null) return;
+        var (line, fraction, extra) = PreviewSourcePosition();
+        _preview.FollowSourceLine(line, fraction, extra, Editor.Document?.LineCount ?? 0);
+        UpdateEditorTail();
     }
 
     private void SetPreviewVisible(bool visible)
@@ -148,6 +203,7 @@ public partial class MainWindow
             _previewWait?.Stop();
             _previewNextAllowed = DateTime.MinValue;
             _previewHasContent = false;
+            Editor.Tail = 0;
             ApplySplitLayout();
         }
         _settings.PreviewVisible = visible;
@@ -173,6 +229,7 @@ public partial class MainWindow
             _previewNextAllowed = DateTime.MinValue;
             _previewHasContent = false;
             _previewMarkdownSnapshot = null;
+            Editor.Tail = 0; // the room was for the previous document's page
             _preview.ShowMessage(Loc.T("Preview.Loading"), Palette);
         }
         if (_previewWork is not null) return;
@@ -243,6 +300,7 @@ public partial class MainWindow
         {
             _previewHasContent = false;
             _previewMarkdownSnapshot = null;
+            Editor.Tail = 0;
             preview.ShowMessage(Loc.T(key), palette);
         }
         if (doc is null || source is null) { Message("Preview.NoFile"); return; }

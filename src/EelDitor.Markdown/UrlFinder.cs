@@ -22,13 +22,17 @@ public static class UrlFinder
         if (scheme is null) return null;
         int j = i + scheme.Length;
         while (j < end && !char.IsWhiteSpace(text[j]) && text[j] != '<') j++;
-        // Trailing punctuation and unbalanced closers are not part of the address.
+        // Trailing punctuation and unbalanced closers are not part of the address. The brackets are counted once and
+        // kept up to date as the end moves back (counted again at every step, an address ending in many ")" took time
+        // by their square).
+        int openParens = Count(text, i, j, '('), closeParens = Count(text, i, j, ')');
+        int openBrackets = Count(text, i, j, '['), closeBrackets = Count(text, i, j, ']');
         while (j > i + scheme.Length)
         {
             char c = text[j - 1];
             if (c is '.' or ',' or ':' or ';' or '!' or '?' or '\'' or '"' or '*' or '_' or '~') { j--; continue; }
-            if (c == ')' && Count(text, i, j, '(') < Count(text, i, j, ')')) { j--; continue; }
-            if (c == ']' && Count(text, i, j, '[') < Count(text, i, j, ']')) { j--; continue; }
+            if (c == ')' && openParens < closeParens) { j--; closeParens--; continue; }
+            if (c == ']' && openBrackets < closeBrackets) { j--; closeBrackets--; continue; }
             break;
         }
         if (j <= i + scheme.Length) return null;

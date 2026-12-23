@@ -72,12 +72,14 @@ public sealed partial class DiffView : Grid
         _words.TextArea.TextView.BackgroundRenderers.Add(new CurrentChangeRenderer(this));
 
         _registry = new EelRegistryOptions(theme);
-        if (extension is not null && _registry.GetLanguageByExtension(extension) is { } lang)
+        // Not coloured with a line too long to colour on either side (see LongLines).
+        if (extension is not null && _registry.GetLanguageByExtension(extension) is { } lang
+            && !LongLines.TooLongToColour(leftDocument) && !LongLines.TooLongToColour(rightDocument))
         {
             string scope = _registry.GetScopeByLanguageId(lang.Id);
-            _leftTm = _left.InstallTextMate(_registry);
+            _leftTm = LongLines.InstallTextMate(_left, _registry);
             _leftTm.SetGrammar(scope);
-            _rightTm = _right.InstallTextMate(_registry);
+            _rightTm = LongLines.InstallTextMate(_right, _registry);
             _rightTm.SetGrammar(scope);
         }
         ApplyPalette(palette, theme);
@@ -789,6 +791,7 @@ public sealed partial class DiffView : Grid
         e.Options.HighlightCurrentLine = false;
         e.Options.AllowScrollBelowDocument = false;
         EditorScroll.KeepOnText(e);
+        LongLineCut.Attach(e);
         e.AttachedToVisualTree += (_, _) => MainWindow.ApplyLineNumberFont(e);
         HiddenSelection.Refuse(e);
         return e;

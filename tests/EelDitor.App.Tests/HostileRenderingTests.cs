@@ -59,9 +59,10 @@ public class HostileRenderingTests
         Assert.Equal("b", w.Editor.Document.GetText(far, 1));
         Assert.Equal(FontWeight.Bold, ElementAt(w, 1, far).TextRunProperties.Typeface.Weight);
         Assert.Equal(FontStyle.Italic, ElementAt(w, 1, far + 5).TextRunProperties.Typeface.Style);
-        // Line 3 as written: its stars are shown, nothing is bold.
+        // Line 3 as written: its stars are shown, nothing is bold (and, 100 000 characters long, it is drawn only to
+        // its shown length, then one mark: LongLineCut).
         var line3 = tv.GetOrConstructVisualLine(w.Editor.Document.GetLineByNumber(3));
-        Assert.Equal(w.Editor.Document.GetLineByNumber(3).Length, line3.VisualLength);
+        Assert.Equal(LongLines.ShownLength + 1, line3.VisualLength);
         Assert.Equal(FontWeight.Normal, ElementAt(w, 3, 2).TextRunProperties.Typeface.Weight);
         // Emoji in bold text stay at normal weight; outside it, nothing is cut for them.
         Assert.Equal(FontWeight.Bold, ElementAt(w, 2, 2).TextRunProperties.Typeface.Weight);
@@ -90,9 +91,54 @@ public class HostileRenderingTests
         var block = preview.Content.GetVisualDescendants().OfType<SelectableTextBlock>().Single(b => b.Inlines is { Count: > 0 });
         Assert.True(block.Inlines!.Count <= 3, block.Inlines.Count.ToString()); // was 40 001: a quarter of a minute to lay out
         string text = block.Inlines.Text ?? "";
-        Assert.Equal(20_000, text.Count(c => c == '\n'));
+        // Drawn to the shown length (each "x" and break count), the rest one mark.
+        Assert.Equal(LongLines.ShownLength / 2, text.Count(c => c == '\n'));
+        Assert.EndsWith("x\n " + Loc.T("Editor.LineCut", (40_003 - LongLines.ShownLength).ToString("N0")), text);
+        // A short paragraph keeps its breaks and styles.
+        preview.Show("<p>" + Rep("x<br>", 2000) + "<b>end</b></p>", null, EditorPalette.Dark, 14, new FontFamily("Consolas"), PreviewSection.SourceLine);
+        Dispatcher.UIThread.RunJobs();
+        block = preview.Content.GetVisualDescendants().OfType<SelectableTextBlock>().Single(b => b.Inlines is { Count: > 0 });
+        text = block.Inlines!.Text ?? "";
+        Assert.Equal(2000, text.Count(c => c == '\n'));
         Assert.EndsWith("x\nend", text);
         Assert.Equal(FontWeight.Bold, block.Inlines.OfType<Avalonia.Controls.Documents.Run>().Last().FontWeight);
+        window.Close();
+    }
+
+    private static HtmlPreview ShowPreview(string html, out Window window)
+    {
+        var preview = new HtmlPreview();
+        window = new Window { Width = 700, Height = 600, Content = preview };
+        window.Show();
+        preview.Show(html, null, EditorPalette.Dark, 14, new FontFamily("Consolas"), PreviewSection.SourceLine);
+        Dispatcher.UIThread.RunJobs();
+        return preview;
+    }
+
+    [AvaloniaFact]
+    public void AVeryLongParagraph_AndALongLineOfCode_ArePreviewedToTheirShownLength()
+    {
+        // One link of 200 000 characters kept the preview busy for minutes: as in the editor, the rest is one mark.
+        var preview = ShowPreview("<p><a href=\"https://x\">" + Rep("www.", 50_000) + "</a></p><pre>" + Rep("c", 25_000) + "\nshort</pre>", out var window);
+        var blocks = preview.Content.GetVisualDescendants().OfType<SelectableTextBlock>().ToList();
+        string paragraph = blocks.Single(b => b.Inlines is { Count: > 0 }).Inlines!.Text ?? "";
+        string cut = Loc.T("Editor.LineCut", (200_000 - LongLines.ShownLength).ToString("N0"));
+        Assert.Equal(Rep("www.", LongLines.ShownLength / 4) + " " + cut, paragraph);
+        string code = blocks.Single(b => b.Inlines is not { Count: > 0 } && (b.Text?.Contains("short") ?? false)).Text!;
+        Assert.Equal(Rep("c", LongLines.ShownLength) + " " + Loc.T("Editor.LineCut", (25_000 - LongLines.ShownLength).ToString("N0")) + "\nshort", code);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void ATableOfThousandsOfColumns_IsPreviewedToItsShownColumns()
+    {
+        // 3 000 columns (66 000 cells) took the preview half a minute.
+        string row = "<tr>" + string.Concat(Enumerable.Range(0, 3000).Select(i => $"<td>c{i}</td>")) + "</tr>";
+        var preview = ShowPreview("<table>" + row + row + "</table>", out var window);
+        var grid = preview.Content.GetVisualDescendants().OfType<Grid>().Single(g => g.ColumnDefinitions.Count > 10);
+        Assert.Equal(HtmlRenderer.MaxTableColumns, grid.ColumnDefinitions.Count);
+        Assert.Contains(preview.Content.GetVisualDescendants().OfType<TextBlock>(),
+            t => t.Text == Loc.T("Preview.ColumnsCut", (3000 - HtmlRenderer.MaxTableColumns).ToString("N0")));
         window.Close();
     }
 

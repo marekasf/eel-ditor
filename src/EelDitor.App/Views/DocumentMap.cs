@@ -85,6 +85,7 @@ public sealed class DocumentMap : Border
         };
         _map.Options.EnableHyperlinks = false;
         _map.Options.HighlightCurrentLine = false;
+        LongLineCut.Attach(_map);
         _viewport = new ViewportRenderer(this);
         _changes = new ChangeRenderer(this);
         // The changes over the frame of the visible part, so a change on screen is still marked.

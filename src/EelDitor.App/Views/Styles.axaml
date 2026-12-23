@@ -148,14 +148,115 @@
     <Setter Property="FontSize" Value="12" />
   </Style>
 
-  <!-- Compact sidebar tabs. -->
+  <!-- Sidebar tabs as classic tabs (Fluent draws them as words with a line under the chosen one, which looked like
+       links): a box per tab, the others in the chrome's colour with dimmed text, the chosen one in the panel's colour
+       with an accent line on top. The chosen tab is one piece with the panel below: the same colour, and it reaches
+       1 px down over the panel's top line, so there is no line between them (user's request). Words with a line under
+       the chosen one are the look of options (ToggleButton.option below). -->
   <Style Selector="TabControl.side TabItem">
     <Setter Property="FontSize" Value="12" />
-    <Setter Property="MinHeight" Value="28" />
-    <Setter Property="Padding" Value="10,0" />
+    <Setter Property="MinHeight" Value="26" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Margin" Value="0,4,2,0" />
+    <Setter Property="Foreground" Value="{DynamicResource DimTextBrush}" />
+    <Setter Property="Background" Value="{DynamicResource ChromeBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+    <Setter Property="BorderThickness" Value="1,1,1,0" />
+    <Setter Property="CornerRadius" Value="4,4,0,0" />
+  </Style>
+  <!-- The header's room inside the box (the padding is 0, so the accent line on top spans the whole tab). -->
+  <Style Selector="TabControl.side TabItem /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Margin" Value="10,0" />
+  </Style>
+  <Style Selector="TabControl.side TabItem:pointerover /template/ Border#PART_LayoutRoot">
+    <Setter Property="Background" Value="{DynamicResource BorderSubtleBrush}" />
+    <Setter Property="TextElement.Foreground" Value="{DynamicResource SystemControlForegroundBaseHighBrush}" />
+  </Style>
+  <Style Selector="TabControl.side TabItem:selected">
+    <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
+    <Setter Property="Margin" Value="0,4,2,-1" />
+    <Setter Property="Foreground" Value="{DynamicResource SystemControlForegroundBaseHighBrush}" />
+  </Style>
+  <Style Selector="TabControl.side TabItem:selected:pointerover /template/ Border#PART_LayoutRoot">
+    <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
+  </Style>
+  <Style Selector="TabControl.side TabItem /template/ Border#PART_SelectedPipe">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="TabControl.side TabItem:selected /template/ Border#PART_SelectedPipe">
+    <Setter Property="IsVisible" Value="True" />
+    <Setter Property="Background" Value="{DynamicResource AccentTextBrush}" />
+    <Setter Property="Height" Value="2" />
+    <Setter Property="Margin" Value="0" />
+    <Setter Property="CornerRadius" Value="3,3,0,0" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="VerticalAlignment" Value="Top" />
   </Style>
   <Style Selector="TabControl.side">
     <Setter Property="Padding" Value="0" />
+  </Style>
+  <!-- Above the panel, so the chosen tab covers the panel's top line. -->
+  <Style Selector="TabControl.side /template/ ItemsPresenter#PART_ItemsPresenter">
+    <Setter Property="Margin" Value="4,0,0,0" />
+    <Setter Property="ZIndex" Value="1" />
+  </Style>
+  <Style Selector="TabControl.side /template/ ContentPresenter#PART_SelectedContentHost">
+    <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+  </Style>
+
+  <!-- Options of how a list is shown (OptionBar): the segments of one framed group, the chosen one filled, so one
+       visibly excludes the others (user's request: underlined words did not show it). Neither tabs (boxes over a
+       panel) nor buttons (actions with their own frames). -->
+  <Style Selector="Border.optionGroup">
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="ClipToBounds" Value="True" />
+  </Style>
+  <Style Selector="ToggleButton.option">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+    <Setter Property="BorderThickness" Value="1,0,0,0" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="Padding" Value="9,2" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Foreground" Value="{DynamicResource DimTextBrush}" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="ToggleButton.option.firstOption">
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="3,0,0,3" />
+  </Style>
+  <Style Selector="ToggleButton.option.lastOption">
+    <Setter Property="CornerRadius" Value="0,3,3,0" />
+  </Style>
+  <Style Selector="ToggleButton.option.firstOption.lastOption">
+    <Setter Property="CornerRadius" Value="3" />
+  </Style>
+  <Style Selector="ToggleButton.option /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource DimTextBrush}" />
+  </Style>
+  <Style Selector="ToggleButton.option:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource BorderSubtleBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource SystemControlForegroundBaseHighBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+  </Style>
+  <Style Selector="ToggleButton.option:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource BorderSubtleBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+  </Style>
+  <Style Selector="ToggleButton.option:checked /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource ActiveItemBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource SystemControlForegroundBaseHighBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+  </Style>
+  <Style Selector="ToggleButton.option:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource ActiveItemBrush}" />
   </Style>
 
   <!-- Open-files panel: a close button appears on the hovered row, in place of the git letter. -->

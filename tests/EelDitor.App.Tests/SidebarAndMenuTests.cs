@@ -245,11 +245,11 @@ public class SidebarAndMenuTests
         {
             Pump(100);
             lists = panel.GetVisualDescendants().OfType<ListBox>().ToList();
-            if (lists.Count == 2 && lists.All(l => l.ItemsSource is IEnumerable<GitRow> rows && rows.Any())) break;
+            if (lists.Count == 2 && lists.All(l => GitPanel.AllRows(l).Any())) break;
         }
         Assert.Equal(2, lists.Count);
-        Assert.Equal(["a.txt"], ((IEnumerable<GitRow>)lists[0].ItemsSource!).Select(r => r.Name));
-        Assert.Equal(["b.txt"], ((IEnumerable<GitRow>)lists[1].ItemsSource!).Select(r => r.Name));
+        Assert.Equal(["a.txt"], GitPanel.AllRows(lists[0]).Select(r => r.Name));
+        Assert.Equal(["b.txt"], GitPanel.AllRows(lists[1]).Select(r => r.Name));
         var doc = ((OpenFilesModel)w.DataContext!).Documents.Single(d => d.FileName == "a.txt");
         Assert.Equal("M", doc.GitBadge);
         Assert.True(doc.GitModified);

@@ -146,6 +146,7 @@ public partial class MainWindow
         UpdateDiffTools();
         UpdateConflictBar();
         RefreshCommandStates();
+        ReleaseTemporaryDocuments(); // the comparison it replaced may have been the last to show one
     }
 
     /// <summary>The document map shows what the comparison shows (the working side or the word view), with its changes.</summary>
@@ -202,6 +203,7 @@ public partial class MainWindow
             _documentBeforeDiff = null;
             Activate(back.IsClosed ? _files.MostRecentlyUsed().FirstOrDefault() : back);
         }
+        ReleaseTemporaryDocuments();
     }
 
     private static string DecodeFor(EditorDocument doc, byte[] bytes) =>

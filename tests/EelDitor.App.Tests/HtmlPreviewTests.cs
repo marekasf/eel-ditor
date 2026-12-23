@@ -334,6 +334,179 @@ public class HtmlPreviewTests
         w.Close();
     }
 
+    private static DiagramView WaitForDiagram(MainWindow w)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(20);
+        while (DateTime.UtcNow < deadline)
+        {
+            Dispatcher.UIThread.RunJobs();
+            w.UpdateLayout();
+            if (w.Preview!.Content.GetVisualDescendants().OfType<DiagramView>().FirstOrDefault() is { Bounds.Height: > 0 } diagram)
+                return diagram;
+            Thread.Sleep(10);
+        }
+        throw new TimeoutException("No diagram in the preview.");
+    }
+
+    private static void Settle(MainWindow w)
+    {
+        for (int i = 0; i < 4; i++)
+        {
+            w.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+        }
+    }
+
+    private static string ChainDiagram(int nodes) => "```mermaid\nflowchart TD\n"
+        + string.Concat(Enumerable.Range(1, nodes - 1).Select(i => $"    N{i}[\"Step {i}\"] --> N{i + 1}[\"Step {i + 1}\"]\n")) + "```\n";
+
+    [AvaloniaFact]
+    public void Preview_MovesThroughATallDiagramWithItsSourceLines()
+    {
+        // A diagram taller than the view stood at its top while the editor went through its source lines, then
+        // jumped past it at the next block: its lower part could not be seen (user's report).
+        string before = string.Concat(Enumerable.Range(1, 30).Select(i => $"Before {i}\n\n"));
+        string source = before + ChainDiagram(40) + "\nAfter the diagram\n\n"
+            + string.Concat(Enumerable.Range(1, 30).Select(i => $"Later {i}\n\n"));
+        var (w, doc) = Open("tall.md", source);
+        w.RunCommand("view.preview");
+        WaitForPreview(w, "Before 1");
+        int fence = doc.Document.GetLineByOffset(source.IndexOf("```mermaid", StringComparison.Ordinal)).LineNumber;
+        int after = doc.Document.GetLineByOffset(source.IndexOf("After the diagram", StringComparison.Ordinal)).LineNumber;
+        int middle = (fence + after) / 2;
+        ScrollEditorTo(w, middle);
+        var preview = w.Preview!;
+        var diagram = WaitForDiagram(w);
+        Settle(w);
+        Assert.True(diagram.Bounds.Height > preview.Bounds.Height, "the diagram must be taller than the preview");
+        double top = diagram.TranslatePoint(default, preview.Content)!.Value.Y + preview.Content.Margin.Top;
+        double fraction = (preview.ViewportOffset - top) / diagram.Bounds.Height;
+        double expected = (double)(middle - fence) / (after - fence);
+        Assert.InRange(fraction, expected - 0.1, expected + 0.1);
+
+        // Further down the fence, further down the diagram.
+        ScrollEditorTo(w, after - 2);
+        Settle(w);
+        Assert.True((preview.ViewportOffset - top) / diagram.Bounds.Height > fraction + 0.2);
+        w.Close();
+    }
+
+    [AvaloniaFact]
+    public void Preview_TallerThanAShortFile_IsReachedByScrollingTheEditorBelowItsText()
+    {
+        // The user's file: a diagram taller than the window in a file that fits in the editor, which therefore
+        // could not scroll, and nor could the preview.
+        var (w, _) = Open("novy 1.md", ChainDiagram(20));
+        w.Height = 900;
+        var editor = (TailTextEditor)w.Editor;
+        var tv = editor.TextArea.TextView;
+        var scroll = (ILogicalScrollable)tv;
+        w.RunCommand("view.preview");
+        var preview = w.Preview!;
+        WaitForDiagram(w);
+        Settle(w);
+        Assert.True(tv.DocumentHeight < scroll.Viewport.Height, "the file must fit in the editor");
+        Assert.True(preview.Overflow > 100);
+        Assert.InRange(editor.Tail, preview.Overflow - 1, preview.Overflow + 1);
+        Assert.InRange(scroll.Extent.Height, tv.DocumentHeight + editor.Tail - 1, Math.Max(tv.DocumentHeight, scroll.Viewport.Height) + editor.Tail + 1);
+
+        // Scrolling the editor to its end brings the end of the page into view, and not further.
+        double pageHeight = preview.Content.Bounds.Height + preview.Content.Margin.Top + preview.Content.Margin.Bottom;
+        editor.SetVerticalOffset(100_000);
+        Settle(w);
+        double viewport = pageHeight - preview.Overflow; // the preview's view height
+        Assert.True(Math.Abs(preview.ViewportOffset + viewport - pageHeight) <= 2,
+            $"page offset {preview.ViewportOffset}, view {viewport}, page {pageHeight}, editor {tv.VerticalOffset}, tail {editor.Tail}");
+        Assert.InRange(tv.VerticalOffset, editor.TextEnd + editor.Tail - 1, editor.TextEnd + editor.Tail + 1);
+
+        // The wheel over the preview scrolls the editor back up, and the page with it.
+        var point = preview.TranslatePoint(new Point(preview.Bounds.Width / 2, 80), w)!.Value;
+        w.MouseWheel(point, new Vector(0, 3));
+        Settle(w);
+        Assert.True(preview.ViewportOffset + viewport < pageHeight - 10);
+
+        // No room below the text without the preview.
+        w.RunCommand("view.preview");
+        Settle(w);
+        Assert.Equal(0, editor.Tail);
+        Assert.InRange(tv.VerticalOffset, 0, 1);
+        w.Close();
+    }
+
+    [AvaloniaFact]
+    public void TheRoomBelowTheText_FollowsTheWindowSize_BeforeTheEditorMoves()
+    {
+        // In a small window, then a large one, the scrollbar changed its length only when the user began to move it
+        // (user's report): the room was measured for the old size until the next scroll.
+        string source = string.Concat(Enumerable.Range(1, 40).Select(i => $"Paragraph {i}\n\n")) + ChainDiagram(30);
+        var (w, _) = Open("resize.md", source);
+        w.Height = 500;
+        var editor = (TailTextEditor)w.Editor;
+        var tv = editor.TextArea.TextView;
+        w.RunCommand("view.preview");
+        WaitForPreview(w, "Paragraph 1");
+        // To the end (twice: the editor learns the heights of its wrapped lines as it shows them).
+        for (int i = 0; i < 2; i++)
+        {
+            Settle(w);
+            editor.SetVerticalOffset(100_000);
+            WaitForDiagram(w);
+            Settle(w);
+        }
+        // The scrolling range: the text's end plus the room below it. The editor only estimates the heights of
+        // wrapped lines out of view, so the text's end moves a little as they are shown, and the room with it.
+        double Range() => editor.TextEnd + editor.Tail;
+        // Until the page and the editor have settled (the diagram and the page's parts are drawn asynchronously).
+        void Steady()
+        {
+            double last = double.NaN;
+            int same = 0;
+            var deadline = DateTime.UtcNow.AddSeconds(5);
+            while (same < 3 && DateTime.UtcNow < deadline)
+            {
+                Settle(w);
+                Thread.Sleep(15);
+                same = Math.Abs(Range() - last) < 0.5 ? same + 1 : 0;
+                last = Range();
+            }
+        }
+        void Near(double expected, string what) =>
+            Assert.True(Math.Abs(Range() - expected) <= 40,
+                $"{what}: range {Range()}, expected {expected}; tail {editor.Tail}, text end {editor.TextEnd}, offset {tv.VerticalOffset}");
+        Steady();
+        Assert.True(editor.Tail > 100, $"tail {editor.Tail}");
+        Assert.True(tv.VerticalOffset > editor.TextEnd, "the editor must be in the room below its text");
+
+        // At the end: the larger window has its own range at once, and moving does not change it.
+        w.Height = 1000;
+        Steady();
+        double large = Range();
+        editor.SetVerticalOffset(tv.VerticalOffset - 20);
+        Steady();
+        Near(large, "moved at the end");
+
+        // Back to the small window: its range at once, the same as when the editor then goes to its end.
+        w.Height = 500;
+        Steady();
+        double small = Range();
+        Assert.True(Math.Abs(large - small) > 200, $"small {small}, large {large}");
+        editor.SetVerticalOffset(100_000);
+        Steady();
+        Near(small, "small, then at the end");
+
+        // In the middle of the text, too: the range is that of the end, before the editor goes there.
+        ScrollEditorTo(w, 20);
+        Steady();
+        w.Height = 1000;
+        Steady();
+        double middle = Range();
+        Assert.True(Math.Abs(middle - small) > 200, $"small {small}, large in the middle {middle}");
+        editor.SetVerticalOffset(100_000);
+        Steady();
+        Near(middle, "large in the middle, then at the end");
+        w.Close();
+    }
+
     [AvaloniaFact]
     public void Preview_SkipsBlankMarkdownSeparatorsAtTheTopOfTheEditor()
     {

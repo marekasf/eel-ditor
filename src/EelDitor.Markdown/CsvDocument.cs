@@ -162,28 +162,47 @@ public static class CsvDocument
     /// The display model of a CSV file; <paramref name="header"/> null guesses it (<see cref="LooksLikeHeader"/>).
     /// <paramref name="multiLine"/>: a quoted field goes over several lines, so the file is shown as plain text.
     /// </summary>
-    public static MarkdownDocument Parse(ILineSource source, char delimiter, bool? header, out bool multiLine)
+    public static MarkdownDocument Parse(ILineSource source, char delimiter, bool? header, out bool multiLine) =>
+        Parse(source, delimiter, header, out multiLine, out _);
+
+    /// <summary>
+    /// More fields than this in a row and the file is shown as text (<paramref name="tooWide"/> in
+    /// <see cref="Parse(ILineSource, char, bool?, out bool, out (int Line, int Fields)?)"/>): a grid of 50 000 columns is
+    /// no table to read, and building its rows took seconds at each key press. As text, its lines are drawn only to
+    /// their first characters.
+    /// </summary>
+    public const int MaxColumns = 1000;
+
+    /// <param name="tooWide">The first row with more than <see cref="MaxColumns"/> fields (0-based line, fields), or null.</param>
+    public static MarkdownDocument Parse(ILineSource source, char delimiter, bool? header, out bool multiLine, out (int Line, int Fields)? tooWide)
     {
         int n = source.LineCount;
         var lines = new LineRender[n];
         var split = new List<CsvField>?[n];
         multiLine = false;
+        tooWide = null;
         for (int i = 0; i < n; i++)
         {
             split[i] = SplitLine(source.GetLine(i), delimiter);
             if (split[i] is null) multiLine = true;
+            else if (tooWide is null && split[i]!.Count > MaxColumns) tooWide = (i, split[i]!.Count);
         }
+        if (multiLine) tooWide = null;
         // The last line of a file that ends with a line break is no record.
         int last = n - 1;
         while (last >= 0 && source.GetLine(last).Length == 0) last--;
-        if (multiLine || last < 0)
+        if (multiLine || tooWide is not null || last < 0)
         {
             for (int i = 0; i < n; i++) lines[i] = new LineRender { Kind = MdLineKind.Normal };
             return new MarkdownDocument(lines, []);
         }
 
-        var values = Enumerable.Range(0, last + 1)
-            .Select(i => (IReadOnlyList<string>)split[i]!.Select(f => Value(source.GetLine(i)[f.Start..f.End])).ToList()).ToList();
+        // Each line read once: read again for each of its fields, a file of 50 000 columns took minutes to open.
+        var values = Enumerable.Range(0, last + 1).Select(i =>
+        {
+            string text = source.GetLine(i);
+            return (IReadOnlyList<string>)split[i]!.Select(f => Value(text[f.Start..f.End])).ToList();
+        }).ToList();
         bool hasHeader = header ?? LooksLikeHeader(values);
         var table = new MarkdownTable { FirstLine = 0, Syntax = TableSyntax.Csv, Delimiter = delimiter };
         int columns = 0;

@@ -64,7 +64,8 @@ public partial class MainWindow : Window
         SetupSidebarButtons();
 
         _textMateRegistry = Warmup.TextMateRegistry();
-        _textMate = Editor.InstallTextMate(_textMateRegistry);
+        LongLineCut.Attach(Editor);
+        _textMate = LongLines.InstallTextMate(Editor, _textMateRegistry);
         StartupTrace.Mark("  textmate");
 
         ConfigureEditor();
@@ -488,6 +489,11 @@ public partial class MainWindow : Window
         _markdown = null;
         _active = doc;
         _files.Active = doc;
+        ReleaseTemporaryDocuments();
+        // No grammar while the editor takes the next document: TextMate makes the new document's model with the grammar
+        // it has, tokenizes the lines in view at once, and keeps those tokens when the grammar is taken away after
+        // (a Markdown file shown after a Python file had "for" and "and" coloured as Python's keywords).
+        _textMate.SetGrammar(null);
 
         if (doc is null)
         {
@@ -716,7 +722,7 @@ public partial class MainWindow : Window
             doc.SyntaxName = doc.CsvDelimiter switch { '\t' => "CSV (Tab)", var d => $"CSV ({d})" };
             return;
         }
-        if (doc.IsLarge && doc.SyntaxOverride is null || doc.SyntaxOverride == EditorDocument.PlainTextSyntax
+        if (Uncoloured(doc)
             || doc.SyntaxOverride is null && string.IsNullOrEmpty(doc.SyntaxName) && doc.SyntaxPath is null)
         {
             _textMate.SetGrammar(null);
@@ -729,10 +735,18 @@ public partial class MainWindow : Window
 
     private string? GrammarScope(EditorDocument doc) => GrammarScope(doc, out _);
 
+    /// <summary>
+    /// Shown without syntax colouring: plain text chosen, or, unless a syntax is chosen with "Display as", a large file
+    /// or one with a line too long to colour (<see cref="LongLines"/>).
+    /// </summary>
+    private static bool Uncoloured(EditorDocument doc) =>
+        doc.SyntaxOverride == EditorDocument.PlainTextSyntax
+        || doc.SyntaxOverride is null && (doc.IsLarge || LongLines.TooLongToColour(doc.Document));
+
     private string? GrammarScope(EditorDocument doc, out string syntaxName)
     {
         syntaxName = Loc.T("Syntax.PlainText");
-        if (doc.IsLarge && doc.SyntaxOverride is null || doc.SyntaxOverride == EditorDocument.PlainTextSyntax) return null;
+        if (Uncoloured(doc)) return null;
         var lang = doc.SyntaxOverride is { } overrideId
             ? _textMateRegistry.GetAvailableLanguages().FirstOrDefault(l => l.Id == overrideId)
             // A file without an extension is plain text: looked up by "", it got a grammar that coloured words
@@ -745,7 +759,7 @@ public partial class MainWindow : Window
     }
 
     /// <summary>"Display as" for a document: a TextMate language id, plain text, Markdown, or null (by extension).</summary>
-    private void SetSyntax(EditorDocument doc, string? syntax)
+    internal void SetSyntax(EditorDocument doc, string? syntax)
     {
         // Between bytes and text the file is read again (unsaved changes are asked about).
         if ((syntax == EditorDocument.HexSyntax || syntax is null && doc.LooksBinary) != doc.IsHex)
@@ -852,7 +866,7 @@ public partial class MainWindow : Window
     private void SyncTreeSelection()
     {
         _syncingTree = true;
-        try { FilesTree.SelectedItem = _active; }
+        try { FilesTree.SelectedItem = _active is { Temporary: false } listed ? listed : null; } // a temporary one is not listed
         finally { _syncingTree = false; }
     }
 

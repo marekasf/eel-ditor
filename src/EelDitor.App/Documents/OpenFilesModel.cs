@@ -181,9 +181,9 @@ public sealed partial class OpenFilesModel : ObservableObject
             string.Equals(d.FilePath, full, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal));
     }
 
-    /// <summary>Documents ordered by most recent activation (for Ctrl+Tab).</summary>
+    /// <summary>Documents ordered by most recent activation (for Ctrl+Tab); not those opened for a look (<see cref="EditorDocument.Temporary"/>).</summary>
     public IReadOnlyList<EditorDocument> MostRecentlyUsed() =>
-        _documents.OrderByDescending(d => d.LastActivated).ToList();
+        _documents.Where(d => !d.Temporary).OrderByDescending(d => d.LastActivated).ToList();
 
     /// <summary>Documents in the order they appear in the panel.</summary>
     public IEnumerable<EditorDocument> VisualOrder() => Mode == FileListMode.Folders ? AllGroups().SelectMany(g => g.Files) : _flat;
@@ -202,9 +202,8 @@ public sealed partial class OpenFilesModel : ObservableObject
         _rebuildPending = false;
         foreach (var g in AllGroups()) _collapsed[g.Directory] = !g.IsExpanded;
 
-        var filtered = string.IsNullOrWhiteSpace(Filter)
-            ? _documents
-            : _documents.Where(d => FuzzyMatch(Filter, d)).ToList();
+        // A document opened for a look from the Git tab is not one of the open files (see EditorDocument.Temporary).
+        var filtered = _documents.Where(d => !d.Temporary && (string.IsNullOrWhiteSpace(Filter) || FuzzyMatch(Filter, d))).ToList();
 
         _flat.Clear();
         if (Mode != FileListMode.Folders)
