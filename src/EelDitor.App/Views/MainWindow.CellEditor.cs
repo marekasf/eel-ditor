@@ -432,8 +432,15 @@ public partial class MainWindow
             {
                 positionPosted = false;
                 if (!IsOpen()) return;
+                // Closed only when the whole row has left the view: a cell taller than the view is scrolled through
+                // while it is edited (user's report: its first line scrolled out of view closed it; the cell's
+                // rectangle is its first line only).
+                var document = mainView.Document;
+                double rowTop = mainView.GetVisualTopByDocumentLine(lineNumber) - mainView.ScrollOffset.Y;
+                double rowBottom = (lineNumber < document.LineCount ? mainView.GetVisualTopByDocumentLine(lineNumber + 1) : mainView.DocumentHeight)
+                    - mainView.ScrollOffset.Y;
                 if (view.CellRect(lineNumber, cellIndex) is { } current
-                    && current.Y >= 0 && current.Y < mainView.Bounds.Height
+                    && rowBottom > 0 && rowTop < mainView.Bounds.Height
                     && current.Right > 0 && current.X < mainView.Bounds.Width)
                     PositionHost(current);
                 else CloseCellEditor();

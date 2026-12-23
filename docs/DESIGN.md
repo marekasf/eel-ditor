@@ -629,13 +629,15 @@ more text shrank it (a search over many tables found it often).
   character, on the first or last drawn line) go on to the neighbouring cell, still editing. **Save (Ctrl+S) and Save all do not end the edit**: the cell's text is written into its row
   and saved, and what is typed afterwards is an undo step of its own. A click on the menu or the
   toolbar does not end the edit: the style commands (bold, highlight, clear formatting…) apply to the text selected in
-  the cell editor. Copy, paste and Select all also operate inside the cell editor. Copy balances style markers
+  the cell editor. Copy, paste, Select all, **Cut, Undo and Redo** also operate inside the cell editor and keep it
+  open (user's report: Cut was off and Undo closed the cell and undid the whole edit in the document). Copy balances style markers
   around the selection so pasted paragraphs keep their formatting. (The popup's light dismiss is not used: it swallowed the
   click, so such a click only closed the editor and the style went to the whole cell. A menu's items are in a popup of
   their own, whose clicks reach the window too.) The cell editor is a child of a clipped canvas above the document.
   Opening or dismissing it from a pointer event is deferred until the event has finished routing. Caret requests
   adjust the scroll offset after input. Document scrolling moves the editor with its cell and ends the edit when
-  the editor's anchor leaves the viewport. The mouse wheel always scrolls the document, including over the cell
+  the whole row leaves the viewport (a cell taller than the view is scrolled through while edited; it closed as soon
+  as its first line left the view, user's report). The mouse wheel always scrolls the document, including over the cell
   editor. Leaving the window also ends the edit.
 - **A style over a `<br>`** (`==one<br>two==`) is one span in the row, but in the cell editor a span cannot cross a
   line break and its markers showed. The editor gets the style closed and opened again around the break
@@ -1079,6 +1081,13 @@ diff-friendly mode.
 - **AltGr always types.** On Windows AltGr = Ctrl+Alt; when Ctrl+Alt+key produces a character in the current layout,
   the character is typed and no shortcut fires (`KeyMap.IsAltGrText`). Commands therefore have non-Ctrl+Alt shortcuts
   (Ctrl+Shift+…, F-keys); Ctrl+Alt remains only as an alias and for non-character keys (arrows, Backspace, Delete).
+- **Option types on macOS** (macOS's AltGr): Option (+ Shift) + a key that gives a character (ż, ć, Ω) is text, never
+  an Alt shortcut (`KeyMap.IsOptionText`; user's report); Option with arrows or Enter is still a shortcut.
+- **In a text box** (the find bar, the filter, a dialog) the commands that edit or move in the document's text
+  (`ActsOnTheEditorsText`: those not allowed while comparing, `edit.*`, copying a side of a comparison) do not run:
+  Ctrl+D in the find box duplicated a line of the document behind it (user's report). The line commands (duplicate,
+  delete, move, comment, case, trim, indentation) are off in a read-only document: AvaloniaEdit's read-only mode stops
+  typing only, not changes made through the document.
 - Shift+Insert / Ctrl+Insert work as paste/copy.
 - **All UI text goes through `Loc`** (`Lang/<code>.json`: `pl`, `en`, `isv`, `isv-Cyrl`). Missing keys fall back to English,
   then Polish. A test checks that keys and `{0}` placeholders match Polish. Interslavic notes are in `Lang/isv-notes.md`.
@@ -1289,6 +1298,7 @@ Developer ID signature and notarization need a Mac and an Apple account. Unteste
 | The scrolling range of a `TextView` cannot be set: it is its private extent, to which it also cuts the offset in `ArrangeOverride` and `MakeVisible` | `TailTextEditor`'s text view implements `IScrollable.Extent` again (the other members map to the inherited explicit ones) and puts the room into the private extent, by reflection, only during those two calls; its measure compares the extent with what it computes itself |
 | TextMate makes a new document's model with the grammar it has and keeps its tokens when the grammar is then set to none | the grammar is set to none before the editor (and the secondary pane) takes another document |
 | A typed `FuncDataTemplate<T>` is built for no item (null) too: a virtualized list gives a container it takes back while it scrolls no item. The search results' template then threw during layout, and since an exception on the UI thread is only logged (so one bug does not take the editor down), the frame left half done drew the window as garbage (text over text) until the app went down | every item template takes null (`FuncDataTemplate<T?>`, an empty control or null) |
+| On macOS and Linux .NET makes a named pipe a Unix socket at `$TMPDIR/CoreFxPipe_<name>`, at most 104 bytes on macOS (108 on Linux); macOS's TMPDIR alone has about 49. The single-instance pipe's name had the whole user name in it, and the constructor's exception on the listening thread took the program down as it opened (reported by a macOS user) | the name is a fixed 29 characters (a hash of the user and the settings folder, and the build); a pipe the system refuses is logged, and the window works on without taking files from later starts |
 
 ---
 

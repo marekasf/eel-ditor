@@ -62,4 +62,25 @@ public class AltGrTests
         Assert.False(KeyMap.IsAltGrText(new KeyEventArgs { Key = Key.Left, KeyModifiers = KeyModifiers.Control | KeyModifiers.Alt, KeySymbol = null }));
         Assert.False(KeyMap.IsAltGrText(new KeyEventArgs { Key = Key.L, KeyModifiers = KeyModifiers.Control, KeySymbol = "\f" }));
     }
+
+    [AvaloniaFact]
+    public void OnMacOS_OptionWithALetter_IsText_NotAShortcut()
+    {
+        // Reported by a macOS user: Option+Z (ż in the Polish layout) and Option+C (ć) ran shortcuts.
+        KeyEventArgs Option(Key key, string? symbol, KeyModifiers more = KeyModifiers.None) =>
+            new() { Key = key, KeyModifiers = KeyModifiers.Alt | more, KeySymbol = symbol };
+        Assert.True(KeyMap.IsOptionText(Option(Key.Z, "ż"), macOS: true));
+        Assert.True(KeyMap.IsOptionText(Option(Key.C, "Ć", KeyModifiers.Shift), macOS: true));
+        Assert.True(KeyMap.IsOptionText(Option(Key.Z, "Ω"), macOS: true));
+        Assert.False(KeyMap.IsOptionText(Option(Key.Up, null), macOS: true));          // Option+Up moves lines
+        Assert.False(KeyMap.IsOptionText(Option(Key.Enter, "\r"), macOS: true));      // Option+Enter: Find all
+        Assert.False(KeyMap.IsOptionText(Option(Key.Z, "z", KeyModifiers.Meta), macOS: true));
+        Assert.False(KeyMap.IsOptionText(Option(Key.Z, "ż"), macOS: false));           // Windows: Alt+Z is a shortcut
+
+        // The find bar leaves such a key to its text box.
+        var bar = new EelDitor.App.Views.FindBar();
+        bool wasChecked = bar.Options.MatchCase;
+        Assert.Equal(!OperatingSystem.IsMacOS(), bar.HandleKey(Option(Key.C, OperatingSystem.IsMacOS() ? "ć" : "c")));
+        Assert.Equal(!OperatingSystem.IsMacOS(), bar.Options.MatchCase != wasChecked);
+    }
 }

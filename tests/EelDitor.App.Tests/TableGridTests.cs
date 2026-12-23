@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Input.Platform;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Threading;
@@ -217,6 +218,40 @@ public class TableGridTests
         Assert.Equal("find **all**", w.CellEditor!.Text);
         Key(w, Avalonia.Input.Key.Enter, KeyModifiers.Control); // ends the edit (Enter is a new line)
         Assert.Contains("| find **all** | x |", doc.Document.Text);
+    }
+
+    [AvaloniaFact]
+    public async Task CellEditor_CutUndoAndRedo_ActOnTheCellsText_AndKeepItOpen()
+    {
+        // Reported by a user: while a cell was edited, Cut did nothing, and Undo closed the cell and undid the whole
+        // edit in the document.
+        var (w, doc) = OpenText("| a | b |\n|---|---|\n| find all | x |\n");
+        w.EditTableCell(3, 0);
+        Dispatcher.UIThread.RunJobs();
+        var cell = w.CellEditor!;
+        cell.Select(4, 4);
+        Key(w, Avalonia.Input.Key.X, KeyModifiers.Control);
+        Assert.Same(cell, w.CellEditor);
+        Assert.Equal("find", cell.Text);
+        Assert.Equal(" all", await w.Clipboard!.TryGetTextAsync());
+        Key(w, Avalonia.Input.Key.Z, KeyModifiers.Control);
+        Assert.Same(cell, w.CellEditor);
+        Assert.Equal("find all", cell.Text);
+        Key(w, Avalonia.Input.Key.Y, KeyModifiers.Control);
+        Assert.Same(cell, w.CellEditor);
+        Assert.Equal("find", cell.Text);
+        // Cut from the menu or the toolbar too.
+        cell.Select(0, 2);
+        Assert.True(w.CommandCanExecute("edit.cut"));
+        w.RunCommand("edit.cut");
+        Dispatcher.UIThread.RunJobs();
+        Assert.Same(cell, w.CellEditor);
+        Assert.Equal("nd", cell.Text);
+        Assert.Equal("fi", await w.Clipboard!.TryGetTextAsync());
+        w.RunCommand("edit.undo");
+        Assert.Equal("find", cell.Text);
+        Key(w, Avalonia.Input.Key.Enter, KeyModifiers.Control);
+        Assert.Contains("| find | x |", doc.Document.Text);
     }
 
     [AvaloniaFact]

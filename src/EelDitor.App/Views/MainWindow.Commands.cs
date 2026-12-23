@@ -69,7 +69,8 @@ public partial class MainWindow
     private bool CanToggleWrap => _diffView is null && (_active is { IsLarge: false } || _secondaryEditor is { } && _secondaryDocument is { IsLarge: false });
     private bool CanEditTable => CanEditMain && InTable;
     private bool CanCut => _diffView is { } diff ? !diff.ActiveEditor.IsReadOnly && diff.ActiveEditor.SelectionLength > 0
-        : CanEditMain && CellEditor is null && (Editor.SelectionLength > 0 || SelectedCellBlock() is not null
+        : CellEditor is { } cellEditor ? cellEditor.SelectionLength > 0
+        : CanEditMain && (Editor.SelectionLength > 0 || SelectedCellBlock() is not null
             || _markdown is { TablesAsGrid: true, GridSelection.HasSelection: false, CurrentCell: not null });
     private bool CanCopy => ActiveHex is { Buffer: { } bytes } ? bytes.Length > 0
         : _diffView is { } diff ? diff.ActiveEditor.Document.TextLength > 0
@@ -88,9 +89,9 @@ public partial class MainWindow
     {
         if (ActiveHex is { Buffer: { } bytes }) return redo ? bytes.CanRedo : bytes.CanUndo;
         if (_diffView is { } diff) return redo ? diff.CanRedo : diff.CanUndo;
-        return CanEditMain && (redo
-            ? Editor.CanRedo && CellEditor?.CanUndo != true
-            : Editor.CanUndo || CellEditor?.CanUndo == true);
+        // While a cell is edited, Undo and Redo are the cell editor's (the row changes when the edit ends).
+        if (CellEditor is { } cell) return redo ? cell.CanRedo : cell.CanUndo;
+        return CanEditMain && (redo ? Editor.CanRedo : Editor.CanUndo);
     }
 
     /// <summary>
@@ -103,6 +104,13 @@ public partial class MainWindow
     private void UndoOrRedo(bool redo)
     {
         if (RefuseInSecondaryPane()) return;
+        // In the cell being edited, which stays open (user's report: Undo closed it and undid the whole edit).
+        if (CellEditor is { } cell)
+        {
+            if (redo) cell.Redo();
+            else cell.Undo();
+            return;
+        }
         if (ActiveHex is { } hex)
         {
             if (redo) hex.Redo();
@@ -127,7 +135,7 @@ public partial class MainWindow
     /// <summary>Commands that apply to the cell editor's text while a table cell is edited (from the menu or toolbar).</summary>
     private static readonly HashSet<string> CellEditorCommands =
         ["md.bold", "md.italic", "md.strike", "md.code", "md.highlight", "md.sub", "md.sup", "md.clearFormat",
-            "edit.copy", "edit.paste", "edit.selectAll", "view.whitespace", "view.eol", "view.allChars",
+            "edit.cut", "edit.copy", "edit.paste", "edit.selectAll", "edit.undo", "edit.redo", "view.whitespace", "view.eol", "view.allChars",
             // Saving keeps the cell being edited open (its text is written into the row first).
             "file.save", "file.saveAll"];
 
@@ -230,6 +238,15 @@ public partial class MainWindow
         if (_diffView is { } diff)
         {
             if (CanCut) diff.ActiveEditor.Cut();
+            return;
+        }
+        // The selection in the cell being edited (Cut was off while a cell was edited: user's report).
+        if (CellEditor is { } cellEditor)
+        {
+            if (cellEditor.SelectionLength == 0) return;
+            await CopyAsync();
+            if (_cellView is not { } cellView || !MarkdownCommands.DeleteSelectionKeepingMarkers(cellEditor, cellView))
+                cellEditor.Document.Remove(cellEditor.SelectionStart, cellEditor.SelectionLength);
             return;
         }
         if (Editor.SelectionLength == 0 && !Editor.IsReadOnly && SelectedCellBlock() is { } block)
@@ -356,7 +373,7 @@ public partial class MainWindow
         Add("edit.undo", "Menu.Edit.Undo", () => UndoOrRedo(false), ["Ctrl+Z"], () => CanUndoOrRedo(false));
         Add("edit.redo", "Menu.Edit.Redo", () => UndoOrRedo(true), ["Ctrl+Y", "Ctrl+Shift+Z"], () => CanUndoOrRedo(true));
         // Windows also uses Ctrl+Insert, Shift+Delete and Shift+Insert for copy, cut and paste.
-        Add("edit.cut", "Menu.Edit.Cut", () => _ = CutAsync(), ["Ctrl+X", "Shift+Delete"], () => ActiveHex is { } hex ? hex.SelectionLength > 0 : _diffView is not null ? CanCut : CanEditMain && CellEditor is null);
+        Add("edit.cut", "Menu.Edit.Cut", () => _ = CutAsync(), ["Ctrl+X", "Shift+Delete"], () => ActiveHex is { } hex ? hex.SelectionLength > 0 : _diffView is not null ? CanCut : CanEditMain && (CellEditor is null || CanCut));
         Add("edit.copy", "Menu.Edit.Copy", () => _ = CopyAsync(), ["Ctrl+C", "Ctrl+Insert"], () => CanCopy);
         Add("edit.paste", "Menu.Edit.Paste", () => _ = PasteAsync(), ["Ctrl+V", "Shift+Insert"],
             () => ActiveHex is not null || (_diffView is { } diff ? !diff.ActiveEditor.IsReadOnly : CanEditMain));
@@ -368,13 +385,13 @@ public partial class MainWindow
             else (_diffView?.ActiveEditor ?? CellEditor ?? (KeyboardInSecondaryPane ? _secondaryEditor : null) ?? Editor).SelectAll();
         }, ["Ctrl+A"]);
         Add("edit.specialChar", "Menu.Edit.SpecialChar", ShowSpecialCharacters, null, () => !Editor.IsReadOnly && _diffView is null, tooltipKey: "Menu.Edit.SpecialCharTip");
-        Add("edit.duplicate", "Menu.Edit.Duplicate", DuplicateLines, ["Ctrl+D"]);
-        Add("edit.deleteLine", "Menu.Edit.DeleteLine", DeleteLines, ["Ctrl+Shift+L", "Ctrl+L"]);
-        Add("edit.moveUp", "Menu.Edit.MoveLineUp", () => MoveLines(-1), ["Alt+Up", "Ctrl+Shift+Up"]);
-        Add("edit.moveDown", "Menu.Edit.MoveLineDown", () => MoveLines(1), ["Alt+Down", "Ctrl+Shift+Down"]);
-        Add("edit.comment", "Menu.Edit.ToggleComment", () => ToggleComment(null), ["Ctrl+Q", "Ctrl+OemQuestion"]);
-        Add("edit.commentAdd", "Menu.Edit.Comment", () => ToggleComment(true), ["Ctrl+K, Ctrl+C"]);
-        Add("edit.commentRemove", "Menu.Edit.Uncomment", () => ToggleComment(false), ["Ctrl+K, Ctrl+U"]);
+        Add("edit.duplicate", "Menu.Edit.Duplicate", DuplicateLines, ["Ctrl+D"], () => CanEditMain);
+        Add("edit.deleteLine", "Menu.Edit.DeleteLine", DeleteLines, ["Ctrl+Shift+L", "Ctrl+L"], () => CanEditMain);
+        Add("edit.moveUp", "Menu.Edit.MoveLineUp", () => MoveLines(-1), ["Alt+Up", "Ctrl+Shift+Up"], () => CanEditMain);
+        Add("edit.moveDown", "Menu.Edit.MoveLineDown", () => MoveLines(1), ["Alt+Down", "Ctrl+Shift+Down"], () => CanEditMain);
+        Add("edit.comment", "Menu.Edit.ToggleComment", () => ToggleComment(null), ["Ctrl+Q", "Ctrl+OemQuestion"], () => CanEditMain);
+        Add("edit.commentAdd", "Menu.Edit.Comment", () => ToggleComment(true), ["Ctrl+K, Ctrl+C"], () => CanEditMain);
+        Add("edit.commentRemove", "Menu.Edit.Uncomment", () => ToggleComment(false), ["Ctrl+K, Ctrl+U"], () => CanEditMain);
         // Highlight ↔ bold ↔ italic: only the markers of each span change.
         foreach (var from in StyleConversion.Convertible)
             foreach (var to in StyleConversion.Convertible)
@@ -383,11 +400,11 @@ public partial class MainWindow
                 var (f, t) = (from, to);
                 Add($"edit.convert.{f}{t}", $"Convert.{f}To{t}", () => ConvertStyle(f, t), null, () => InMarkdown && !Editor.IsReadOnly, tooltipKey: "Convert.Tip");
             }
-        Add("edit.upper", "Menu.Edit.Upper", () => ChangeCase(upper: true), ["Ctrl+Shift+U"]);
-        Add("edit.lower", "Menu.Edit.Lower", () => ChangeCase(upper: false), ["Ctrl+U"]);
-        Add("edit.trimTrailing", "Menu.Edit.TrimTrailing", TrimTrailingWhitespace);
-        Add("edit.indentToSpaces", "Indent.ConvertToSpaces", () => ConvertIndentation(true));
-        Add("edit.indentToTabs", "Indent.ConvertToTabs", () => ConvertIndentation(false));
+        Add("edit.upper", "Menu.Edit.Upper", () => ChangeCase(upper: true), ["Ctrl+Shift+U"], () => CanEditMain);
+        Add("edit.lower", "Menu.Edit.Lower", () => ChangeCase(upper: false), ["Ctrl+U"], () => CanEditMain);
+        Add("edit.trimTrailing", "Menu.Edit.TrimTrailing", TrimTrailingWhitespace, null, () => CanEditMain);
+        Add("edit.indentToSpaces", "Indent.ConvertToSpaces", () => ConvertIndentation(true), null, () => CanEditMain);
+        Add("edit.indentToTabs", "Indent.ConvertToTabs", () => ConvertIndentation(false), null, () => CanEditMain);
         Add("edit.toCyrillicA", "Cyrillic.ToA", () => ConvertAlphabet(t => Core.Text.PolishCyrillic.ToCyrillic(t, Core.Text.CyrillicVariant.A)), null, () => _active is not null && !Editor.IsReadOnly, tooltipKey: "Cyrillic.Tip");
         Add("edit.toCyrillicB", "Cyrillic.ToB", () => ConvertAlphabet(t => Core.Text.PolishCyrillic.ToCyrillic(t, Core.Text.CyrillicVariant.B)), null, () => _active is not null && !Editor.IsReadOnly, tooltipKey: "Cyrillic.Tip");
         Add("edit.toLatin", "Cyrillic.Polish", () => ConvertAlphabet(Core.Text.PolishCyrillic.ToLatin), null, () => _active is not null && !Editor.IsReadOnly, tooltipKey: "Cyrillic.Tip");

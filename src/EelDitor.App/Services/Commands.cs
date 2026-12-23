@@ -52,10 +52,14 @@ public sealed class KeyMap
     /// <summary>
     /// Returns true if the key was handled (executed or started a chord of a command that can run).
     /// </summary>
-    public bool Handle(KeyEventArgs e)
+    /// <summary>
+    /// Runs the command bound to the key, if any can run now; <paramref name="allowed"/> leaves out commands that do not
+    /// apply where the key was pressed (a text box: those acting on the document's text).
+    /// </summary>
+    public bool Handle(KeyEventArgs e, Func<AppCommand, bool>? allowed = null)
     {
-        static bool Can(AppCommand c) => c.CanExecute?.Invoke() ?? true;
-        if (IsAltGrText(e)) return false;
+        bool Can(AppCommand c) => (allowed?.Invoke(c) ?? true) && (c.CanExecute?.Invoke() ?? true);
+        if (IsAltGrText(e) || IsOptionText(e)) return false;
         if (e.Key is Key.LeftCtrl or Key.RightCtrl or Key.LeftShift or Key.RightShift or Key.LeftAlt or Key.RightAlt
             or Key.LWin or Key.RWin) return false;
 
@@ -106,6 +110,18 @@ public sealed class KeyMap
         // No symbol reported: ask the keyboard layout directly (letters and digits).
         return OperatingSystem.IsWindows() && WindowsKeyboard.TypesCharacterWithAltGr(e.Key, e.KeyModifiers.HasFlag(KeyModifiers.Shift));
     }
+
+    /// <summary>
+    /// Option is macOS's AltGr: Option (+ Shift) + a key types a character in nearly every layout (Polish ż ć ę, US
+    /// Ω ≈ ç), so there it is text, never an Alt shortcut (user's report: Option+Z ran a command instead of typing ż).
+    /// Option with a key that types nothing (arrows, Enter) is still a shortcut.
+    /// </summary>
+    public static bool IsOptionText(KeyEventArgs e) => IsOptionText(e, OperatingSystem.IsMacOS());
+
+    internal static bool IsOptionText(KeyEventArgs e, bool macOS) =>
+        macOS && e.KeyModifiers.HasFlag(KeyModifiers.Alt)
+        && !e.KeyModifiers.HasFlag(KeyModifiers.Control) && !e.KeyModifiers.HasFlag(KeyModifiers.Meta)
+        && e.KeySymbol is { Length: > 0 } symbol && !char.IsControl(symbol[0]);
 
     private static bool Same(KeyGesture a, KeyGesture b) => a.Key == b.Key && a.KeyModifiers == b.KeyModifiers;
 }

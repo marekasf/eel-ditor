@@ -170,6 +170,8 @@ public sealed class FindBar : Border
         bool shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
         if (e.KeyModifiers.HasFlag(KeyModifiers.Alt))
         {
+            if (KeyMap.IsOptionText(e)) return false; // macOS: Option+letter types (ż, ć), it does not flip an option
+
             switch (e.Key)
             {
                 case Key.C: Flip(_matchCase); return true;

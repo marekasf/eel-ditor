@@ -16,8 +16,16 @@ internal static class SingleInstance
     // The build is part of the name: a newly built or installed version never hands its files to an older
     // window that is still open (it opens its own window instead).
     private static string PipeName =>
-        "EelDitor-" + Environment.UserName + "-" + StableHash(SettingsStore.Directory.ToLowerInvariant()).ToString("X16")
-        + "-" + typeof(SingleInstance).Assembly.ManifestModule.ModuleVersionId.ToString("N")[..8];
+        PipeNameFor(Environment.UserName, SettingsStore.Directory, typeof(SingleInstance).Assembly.ManifestModule.ModuleVersionId);
+
+    /// <summary>
+    /// A short name of a fixed length (29 characters), whatever the user's name: on macOS and Linux .NET makes the pipe a
+    /// Unix socket at <c>$TMPDIR/CoreFxPipe_&lt;name&gt;</c>, and a socket's path may have at most 104 bytes (macOS; 108 on
+    /// Linux). macOS's TMPDIR alone has about 49, so a name with the whole user name in it was too long, and the
+    /// window went down as it opened (reported by a macOS user).
+    /// </summary>
+    internal static string PipeNameFor(string user, string settingsDirectory, Guid build) =>
+        "Eel-" + StableHash(user + "\n" + settingsDirectory.ToLowerInvariant()).ToString("X16") + "-" + build.ToString("N")[..8];
 
     internal static ulong StableHash(string text)
     {
@@ -115,8 +123,10 @@ internal static class SingleInstance
             // Wait for the acknowledgement, so the files are not lost if the other instance is closing.
             return client.ReadByte() == 1;
         }
-        catch (Exception ex) when (ex is TimeoutException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is TimeoutException or IOException or UnauthorizedAccessException
+            or ArgumentException or PlatformNotSupportedException or System.Net.Sockets.SocketException)
         {
+            // No hand-over (a name the system refuses included): this start opens a window of its own.
             return false;
         }
     }
@@ -143,8 +153,19 @@ internal static class SingleInstance
             while (!ct.IsCancellationRequested)
             {
                 // Only this user may connect.
-                var server = new NamedPipeServerStream(pipeName, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances,
-                    PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+                NamedPipeServerStream server;
+                try
+                {
+                    server = new NamedPipeServerStream(pipeName, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances,
+                        PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+                }
+                catch (Exception ex) when (ex is ArgumentException or PlatformNotSupportedException or System.Net.Sockets.SocketException)
+                {
+                    // The system refuses the pipe (on a background thread, uncaught, this took the whole program down):
+                    // the window works on, only later starts open windows of their own.
+                    ErrorLog.Write(ex);
+                    return;
+                }
                 try
                 {
                     server.WaitForConnectionAsync(ct).GetAwaiter().GetResult();

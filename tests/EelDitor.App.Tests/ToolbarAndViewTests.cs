@@ -45,6 +45,52 @@ public class ToolbarAndViewTests
         window.Toolbar.Children.OfType<Button>().Single(button => (string?)button.Tag == id);
 
     [AvaloniaFact]
+    public void DocumentShortcuts_DoNothingInATextBox_AndLineCommandsNothingInAReadOnlyFile()
+    {
+        // Reported by a user: Ctrl+D, Ctrl+L or Alt+Up in the find box edited the document behind it, and the line
+        // commands changed a read-only file.
+        const string text = "one\ntwo\nthree\n";
+        var (w, doc) = Open("lines.txt", text);
+        w.Editor.CaretOffset = 5;
+        w.RunCommand("search.find");
+        var bar = w.FindBarControl!;
+        bar.FocusFind();
+        Pump(50);
+        Assert.True(bar.IsFocusWithin);
+        foreach (var (key, mods) in new[] { (Key.D, RawInputModifiers.Control), (Key.L, RawInputModifiers.Control),
+                     (Key.Up, RawInputModifiers.Alt), (Key.B, RawInputModifiers.Control), (Key.U, RawInputModifiers.Control) })
+        {
+            w.KeyPress(key, mods, PhysicalKey.None, null);
+            w.KeyRelease(key, mods, PhysicalKey.None, null);
+            Pump(20);
+        }
+        Assert.Equal(text, doc.Document.Text);
+        Assert.True(bar.IsFocusWithin);
+        // F3 still finds from the box.
+        bar.FindText = "three";
+        w.KeyPress(Key.F3, RawInputModifiers.None, PhysicalKey.F3, null);
+        w.KeyRelease(Key.F3, RawInputModifiers.None, PhysicalKey.F3, null);
+        Pump(20);
+        Assert.Equal("three", w.Editor.SelectedText);
+
+        w.Editor.IsReadOnly = true;
+        foreach (var id in new[] { "edit.duplicate", "edit.deleteLine", "edit.moveUp", "edit.moveDown", "edit.comment", "edit.upper",
+                     "edit.lower", "edit.trimTrailing", "edit.indentToSpaces", "edit.indentToTabs" })
+            Assert.False(w.CommandCanExecute(id), id);
+        w.Editor.TextArea.Focus();
+        Pump(20);
+        foreach (var (key, mods) in new[] { (Key.D, RawInputModifiers.Control), (Key.L, RawInputModifiers.Control),
+                     (Key.Down, RawInputModifiers.Alt), (Key.U, RawInputModifiers.Control) })
+        {
+            w.KeyPress(key, mods, PhysicalKey.None, null);
+            w.KeyRelease(key, mods, PhysicalKey.None, null);
+            Pump(20);
+        }
+        Assert.Equal(text, doc.Document.Text);
+        w.Close();
+    }
+
+    [AvaloniaFact]
     public void EditingButtonsTrackSelectionUndoRedoAndDirtyFiles()
     {
         var (w, doc) = Open("states.txt", "abc");

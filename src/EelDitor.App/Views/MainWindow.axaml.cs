@@ -895,7 +895,10 @@ public partial class MainWindow : Window
 
         // While comparing, the commands that would act on the hidden main editor cannot run (AllowedWhileComparing):
         // their keys go to the focused diff editor.
-        if (_keyMap.Handle(e))
+        // In a text box (the find bar, the filter, a dialog) the commands that edit or move in the document's text do
+        // not run: their keys belong to the box or do nothing (user's report: Ctrl+D in the find box duplicated a
+        // line of the document behind it).
+        if (_keyMap.Handle(e, e.Source is TextBox ? c => !ActsOnTheEditorsText(c.Id) : null))
         {
             e.Handled = true;
             if (e.KeyModifiers.HasFlag(KeyModifiers.Alt)) _altShortcutUsed = true;
@@ -914,6 +917,13 @@ public partial class MainWindow : Window
     /// listed know the comparison (undo, the clipboard, the find bar act on its editor) or the pane (copy and select
     /// all act on it; cut, paste, undo refuse there and say why).
     /// </summary>
+    /// <summary>
+    /// The commands that edit or move in an editor's text: those that cannot run while comparing, the clipboard and
+    /// undo (a text box has its own), and copying a side of a comparison to the other.
+    /// </summary>
+    private static bool ActsOnTheEditorsText(string id) =>
+        !AllowedWhileComparing(id) || id.StartsWith("edit.", StringComparison.Ordinal) || id.StartsWith("diff.copy", StringComparison.Ordinal);
+
     private static bool AllowedWhileComparing(string id) =>
         id is "edit.undo" or "edit.redo" or "edit.copy" or "edit.cut" or "edit.paste" or "edit.pastePlain" or "edit.selectAll" ||
         !(id.StartsWith("edit.", StringComparison.Ordinal)

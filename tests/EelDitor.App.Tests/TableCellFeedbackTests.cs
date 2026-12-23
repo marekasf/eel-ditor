@@ -134,6 +134,31 @@ public class TableCellFeedbackTests
         finally { w.Close(); }
     }
 
+    [AvaloniaFact]
+    public void ACellTallerThanTheView_StaysEditedWhileItIsScrolledThrough()
+    {
+        // Reported by a user: scrolling a tall cell closed its editor as soon as the cell's first line left the view.
+        string tall = string.Join("<br>", Enumerable.Range(0, 120).Select(i => "line" + i));
+        var (w, _) = Open("| A | B |\n|---|---|\n| before | x |\n| " + tall + " | y |\n"
+            + string.Concat(Enumerable.Range(0, 80).Select(i => $"| after{i} | z |\n")));
+        try
+        {
+            var tv = w.Editor.TextArea.TextView;
+            w.EditTableCell(4, 0, 0);
+            Settle();
+            var cell = Assert.IsAssignableFrom<AvaloniaEdit.TextEditor>(w.CellEditor);
+            double top = tv.GetVisualTopByDocumentLine(4), bottom = tv.GetVisualTopByDocumentLine(5);
+            Assert.True(bottom - top > 2 * tv.Bounds.Height, $"row {bottom - top}, view {tv.Bounds.Height}");
+            w.Editor.SetVerticalOffset(top + tv.Bounds.Height); // the cell's top a whole view above the view
+            Settle();
+            Assert.Same(cell, w.CellEditor);
+            w.Editor.SetVerticalOffset(bottom + 10); // the whole cell above the view
+            Settle();
+            Assert.Null(w.CellEditor);
+        }
+        finally { w.Close(); }
+    }
+
     [AvaloniaTheory]
     [InlineData(false)]
     [InlineData(true)]

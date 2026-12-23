@@ -29,11 +29,11 @@
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
   </ItemGroup>
   <ItemGroup>
-    <EmbeddedResource Include="Lang\*.json" />
-    <EmbeddedResource Include="Assets\unicode-names.txt" />
-    <EmbeddedResource Include="Syntax\*.tmLanguage.json" />
+    <EmbeddedResource Include="Lang/*.json" />
+    <EmbeddedResource Include="Assets/unicode-names.txt" />
+    <EmbeddedResource Include="Syntax/*.tmLanguage.json" />
     <InternalsVisibleTo Include="EelDitor.App.Tests" />
-    <AvaloniaResource Include="Views\Styles.axaml" />
+    <AvaloniaResource Include="Views/Styles.axaml" />
     <AvaloniaResource Include="Assets/app.ico" />
   </ItemGroup>
   <ItemGroup>
