@@ -296,8 +296,10 @@ test builds away from the running app's folder.
   and Ctrl+Tab already follows the order of use. Opening a file that is already open does not move it. Pinned files
   stay first in every mode; the choice is remembered. **Options, not buttons** (user's decision): a choice of how a
   list is shown is not an action, so not a button (they were a bar of buttons like the Git tab's actions). They are
-  **the segments of one framed group, the chosen one filled** (a segmented switch): first words with the chosen one
-  underlined, which did not show that choosing one turns the others off (user's request). The Git tab has the same options (*Folders* as a tree, *Name*, *Date*; no *Recent*: its files
+  **radio buttons** (a small circle before each word, a dot in the chosen one; they wrap to a second row in a narrow
+  panel). Tried before: words with the chosen one underlined, which did not show that choosing one turns the others
+  off (user's request), then the segments of one framed group with the chosen one filled, which looked like a second
+  row of tabs right under the tabs (user's request). The Git tab has the same options (*Folders* as a tree, *Name*, *Date*; no *Recent*: its files
   are not opened) in the same place, the first row under the tabs, with a choice of its own.
 - **Map** (document map): a line of the document has different heights in the map (one thin line) and in the editor
   (wrapped paragraphs, tables as grids), so the frame and the clicks are mapped line by line through both views'

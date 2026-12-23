@@ -135,7 +135,7 @@ public class GitConsoleTests
         var panel = Panel(w);
         Dispatcher.UIThread.RunJobs();
         // Each section has its own toolbar.
-        var bars = panel.GetVisualDescendants().OfType<WrapPanel>().Where(p => p.Children.FirstOrDefault() is Button)
+        var bars = panel.GetVisualDescendants().OfType<WrapPanel>().Where(p => p.Children.FirstOrDefault() is Button and not RadioButton)
             .Select(p => string.Join(' ', p.Children.OfType<Button>().Select(b => b.Content)));
         Assert.Equal(["Rescan Stage Pull Log …", $"Unstage Commit Push {Loc.T("Git.Console")}"], bars);
         Assert.False(panel.StageButton.IsEnabled);                     // nothing selected

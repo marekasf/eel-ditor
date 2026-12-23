@@ -43,31 +43,27 @@ internal static class ButtonBar
 }
 
 /// <summary>
-/// How a list is shown (by folder, by name, by date): words of a choice, not buttons, since choosing one does nothing
-/// but show the list another way (buttons are actions). The chosen word is underlined in the accent colour, the others
-/// dimmed. The first row of the Open files and the Git tabs, so the choice is at the same place in both.
+/// How a list is shown (by folder, by name, by date): a choice, not buttons, since choosing one does nothing but show
+/// the list another way (buttons are actions). Radio buttons (a small circle before each word, a dot in the chosen
+/// one), so one visibly excludes the others and the row does not look like a second row of tabs (user's request:
+/// the segments of a framed group did). The first row of the Open files and the Git tabs, so the choice is at the same
+/// place in both.
 /// </summary>
 internal static class OptionBar
 {
     /// <summary>
-    /// Styles the options (class <c>option</c>) as the segments of one framed group (class <c>optionGroup</c>), the
-    /// chosen one filled: one of them is on, and choosing another turns it off (user's request: words in a row did not
-    /// show that). Puts them into <paramref name="panel"/>; returns the row that holds it.
+    /// Styles the options (class <c>option</c>) and puts them into <paramref name="panel"/>, which wraps them to a next
+    /// row in a narrow panel; returns the row that holds it. Radio buttons in one panel exclude one another.
     /// </summary>
-    public static Border Row(IReadOnlyList<ToggleButton> options, StackPanel panel)
+    public static Border Row(IReadOnlyList<RadioButton> options, WrapPanel panel)
     {
         panel.Orientation = Orientation.Horizontal;
-        panel.Spacing = 0;
-        for (int i = 0; i < options.Count; i++)
+        foreach (var option in options)
         {
-            var option = options[i];
             option.Classes.Add("option");
-            if (i == 0) option.Classes.Add("firstOption");
-            if (i == options.Count - 1) option.Classes.Add("lastOption");
             option.Focusable = false;
             panel.Children.Add(option);
         }
-        var group = new Border { Child = panel, HorizontalAlignment = HorizontalAlignment.Left, Classes = { "optionGroup" } };
-        return new Border { Child = group, Padding = new Thickness(6, 4, 6, 2) };
+        return new Border { Child = panel, Padding = new Thickness(7, 5, 2, 1) };
     }
 }

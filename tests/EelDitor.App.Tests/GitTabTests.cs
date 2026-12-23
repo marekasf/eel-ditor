@@ -276,7 +276,7 @@ public class GitTabTests
     }
 
     [AvaloniaFact]
-    public async Task TheListOptions_AreTheFirstRow_OfBothTabs_AsWordsNotButtons()
+    public async Task TheListOptions_AreTheFirstRow_OfBothTabs_AsRadioButtons()
     {
         if (!GitService.IsAvailable) return;
         string root = await Repository();
@@ -292,19 +292,16 @@ public class GitTabTests
         Assert.InRange(gitTop, filesTop - 0.5, filesTop + 0.5);
         Assert.All(git.Children.Concat(w.FileListModes.Children), option => Assert.Contains("option", option.Classes));
 
-        // One framed group, the chosen option filled and the others not: one excludes the others (user's request).
+        // Radio buttons, a dot in the chosen one only: one excludes the others, and nothing in the row is a box, so
+        // it is not taken for a second row of tabs (user's request: the segments of a framed group were).
         foreach (var options in new[] { git, w.FileListModes })
         {
-            var group = Assert.IsType<Border>(options.Parent);
-            Assert.Contains("optionGroup", group.Classes);
-            Assert.Equal(1, group.BorderThickness.Left);
-            var buttons = options.Children.OfType<ToggleButton>().ToList();
+            var buttons = options.Children.Cast<RadioButton>().ToList();
             Assert.Single(buttons, b => b.IsChecked == true);
-            Avalonia.Media.IBrush? Fill(ToggleButton b) =>
-                b.GetVisualDescendants().OfType<ContentPresenter>().First(p => p.Name == "PART_ContentPresenter").Background;
-            var chosen = Fill(buttons.Single(b => b.IsChecked == true));
-            Assert.True(chosen is Avalonia.Media.ISolidColorBrush { Color.A: > 0 }, "the chosen option is filled");
-            Assert.All(buttons.Where(b => b.IsChecked != true), b => Assert.NotEqual(chosen, Fill(b)));
+            bool Dot(RadioButton b) => b.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Ellipse>().Single(e => e.Name == "Dot").IsVisible;
+            Assert.Equal(buttons.Select(b => b.IsChecked == true), buttons.Select(Dot));
+            Assert.All(options.GetSelfAndVisualAncestors().TakeWhile(v => v is not TabControl).Concat(options.GetVisualDescendants())
+                    .OfType<Border>(), border => Assert.Equal(default, border.BorderThickness));
         }
         w.Close();
     }

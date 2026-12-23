@@ -83,10 +83,10 @@ public partial class MainWindow
         SideTabs.SelectionChanged += (_, e) => { if (ReferenceEquals(e.Source, SideTabs)) OnSideTabShown(SideTabs.SelectedItem); };
     }
 
-    private readonly List<(ToggleButton Button, FileListMode Mode)> _fileListModeButtons = [];
+    private readonly List<(RadioButton Button, FileListMode Mode)> _fileListModeButtons = [];
 
-    /// <summary>The buttons of the list modes (Folders, Name, Date, Recent).</summary>
-    internal StackPanel FileListModes { get; } = new();
+    /// <summary>The options of the list modes (Folders, Name, Date, Recent).</summary>
+    internal WrapPanel FileListModes { get; } = new();
 
     /// <summary>
     /// The options at the top of the open files (as of the Git tab's lists): grouped by folder, or one list by name, by
@@ -96,7 +96,7 @@ public partial class MainWindow
     {
         foreach (var (mode, label) in new[] { (FileListMode.Folders, "Panel.ByFolder"), (FileListMode.Name, "Panel.ByName"), (FileListMode.Modified, "Panel.ByDate"), (FileListMode.Opened, "Panel.ByRecent") })
         {
-            var b = new ToggleButton { Content = Loc.T(label) };
+            var b = new RadioButton { Content = Loc.T(label) };
             ToolTip.SetTip(b, Loc.T(label + "Tip"));
             b.Click += (_, _) => SetFileListMode(mode);
             _fileListModeButtons.Add((b, mode));

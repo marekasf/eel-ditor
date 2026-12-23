@@ -88,7 +88,7 @@ public sealed class GitPanel : DockPanel
     private readonly Button _stage = new() { Content = Loc.T("Git.StageButton"), IsEnabled = false };
     private readonly Button _unstage = new() { Content = Loc.T("Git.UnstageButton"), IsEnabled = false };
     private readonly Grid _body;
-    private readonly List<(ToggleButton Button, FileListMode Mode)> _modeButtons = [];
+    private readonly List<(RadioButton Button, FileListMode Mode)> _modeButtons = [];
     private FileListMode _listMode = FileListMode.Folders;
 
     /// <summary>Folded folders, by list ("u" or "s") and path.</summary>
@@ -136,7 +136,7 @@ public sealed class GitPanel : DockPanel
         // How the files are listed: the first row, as in the Open files tab (by date: modified on disk; no order of opening).
         foreach (var (mode, label) in new[] { (FileListMode.Folders, "Panel.ByFolder"), (FileListMode.Name, "Panel.ByName"), (FileListMode.Modified, "Panel.ByDate") })
         {
-            var option = new ToggleButton { Content = Loc.T(label) };
+            var option = new RadioButton { Content = Loc.T(label) };
             ToolTip.SetTip(option, Loc.T(label + "Tip"));
             option.Click += (_, _) =>
             {
@@ -241,7 +241,7 @@ public sealed class GitPanel : DockPanel
     }
 
     /// <summary>The options of how the files are listed (tests).</summary>
-    internal StackPanel ListModes { get; } = new();
+    internal WrapPanel ListModes { get; } = new();
 
     /// <summary>How the files are listed: by folder (a tree), by name or by date (flat).</summary>
     public FileListMode ListMode
