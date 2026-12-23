@@ -201,4 +201,47 @@ public class CsvTests
         var edits = CsvEdit.PasteCells(t, src, 1, 1, [["x;y", "z"], ["p, q", "r"], ["s", "t"]]);
         Assert.Equal("a,b\n1,x;y,z\n,\"p, q\",r\n,s,t", Apply(text, edits));
     }
+
+    [Fact]
+    public void ALargeCsvFile_IsReadAndMeasured_WithHalfTheMemoryItTook()
+    {
+        // Opening a CSV file of 60 000 rows made about 290 MB of objects (each line read four times, a value string,
+        // a list and two arrays for every cell), most of the time of opening going to collecting them again; 148 MB now.
+        var text = new System.Text.StringBuilder("name,value,city,date,amount,flag,note,id\n");
+        var r = new Random(1);
+        for (int i = 0; i < 60_000; i++)
+            text.Append("item").Append(i).Append(',').Append(r.Next(100000)).Append(",Warszawa,2026-12-").Append(1 + i % 28).Append(',')
+                .Append(r.Next(1000)).Append('.').Append(r.Next(100)).Append(",true,\"some note, quoted\",").Append(i).Append('\n');
+        var source = new StringLineSource(text.ToString());
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        var doc = CsvDocument.Parse(source, ',', null, out _);
+        var columns = TableWrap.ColumnTexts(doc.Tables[0], source, doc.GetLine);
+        long made = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.True(made < 200_000_000, $"{made / 1_000_000} MB");
+        // Still the same model: a header, numbers aligned to the right, every cell measured.
+        Assert.Equal(MdLineKind.TableHeader, doc.Tables[0].Rows[0].Kind);
+        Assert.Equal([ColumnAlignment.None, ColumnAlignment.Right, ColumnAlignment.None, ColumnAlignment.None,
+            ColumnAlignment.Right, ColumnAlignment.None, ColumnAlignment.None, ColumnAlignment.Right], doc.Tables[0].Alignments);
+        Assert.All(columns, c => Assert.Equal(60_001, c.Cells.Count));
+    }
+
+    [Fact]
+    public void APlainNumber_IsANumberToo_AndTheColumnsAlignAsBefore()
+    {
+        // The quick check of a plain number (digits, a sign, one point or comma) never says yes where the full one
+        // says no.
+        var isNumber = typeof(CsvDocument).GetMethod("IsNumber", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+        var r = new Random(7);
+        const string chars = "0123456789+-.,e ";
+        for (int i = 0; i < 20_000; i++)
+        {
+            string v = new([.. Enumerable.Range(0, r.Next(1, 7)).Select(_ => chars[r.Next(chars.Length)])]);
+            if (CsvDocument.IsPlainNumber(v)) Assert.True((bool)isNumber.Invoke(null, [v])!, v);
+        }
+        foreach (var plain in new[] { "1", "-12", "+3", "1.5", "2,25", "007" }) Assert.True(CsvDocument.IsPlainNumber(plain), plain);
+        foreach (var not in new[] { "", "-", "1.", ".5", "1.2.3", "1,2,3", "1e5", "12a", "1 000" }) Assert.False(CsvDocument.IsPlainNumber(not), not);
+        // Quoted numbers, numbers with a space or an exponent are numbers still; a column with one word is not.
+        var doc = CsvDocument.Parse(new StringLineSource("a,b,c,d\n\"1\",1 000,1e5,1\n\"2,5\",2,3,x\n"), ',', null, out _);
+        Assert.Equal([ColumnAlignment.Right, ColumnAlignment.Right, ColumnAlignment.Right, ColumnAlignment.None], doc.Tables[0].Alignments);
+    }
 }

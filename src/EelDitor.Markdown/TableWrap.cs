@@ -13,7 +13,21 @@ public static class TableWrap
     public const int MinColumnWidth = 4;
 
     /// <summary>The text a cell shows: its content without the hidden markup; a <c>&lt;br&gt;</c> is a new line.</summary>
-    public static string CellText(string line, TableCell cell, LineRender render)
+    public static string CellText(string line, TableCell cell, LineRender render) => CellTextRebuilt(line, cell, render);
+
+    /// <summary>The cell's text as it is in the line when nothing in it is hidden (no string made), else rebuilt.</summary>
+    private static ReadOnlySpan<char> CellSpan(string line, TableCell cell, LineRender render, out bool asWritten)
+    {
+        int start = cell.ContentStart(line), end = cell.ContentEnd(line);
+        asWritten = true;
+        if (end <= start) return default;
+        if (render.Hidden.Count == 0 && render.Breaks.Count == 0 && line.IndexOf("\\|", start, end - start, StringComparison.Ordinal) < 0)
+            return line.AsSpan(start, end - start);
+        asWritten = false;
+        return CellTextRebuilt(line, cell, render);
+    }
+
+    private static string CellTextRebuilt(string line, TableCell cell, LineRender render)
     {
         int start = cell.ContentStart(line), end = cell.ContentEnd(line);
         if (end <= start) return "";
@@ -129,12 +143,28 @@ public static class TableWrap
         public int Amount { get; set; }
     }
 
+    // The commonest cells, a number or a word on one line, share their arrays (they are never changed).
+    private static readonly int[][] NoWordLine = [[]];
+    private static readonly int[][] OneWordLines = [.. Enumerable.Range(0, 64).Select(w => new[] { w })];
+    private static readonly int[][][] OneWordCells = [.. OneWordLines.Select(line => new[] { line })];
+
+    private static int[] Words(List<int> words) =>
+        words.Count == 0 ? NoWordLine[0] : words.Count == 1 && words[0] is >= 0 and < 64 ? OneWordLines[words[0]] : words.ToArray();
+
+    private static int[][] OneLine(int[] line) =>
+        line.Length == 0 ? NoWordLine : line[0] is >= 0 and < 64 && ReferenceEquals(line, OneWordLines[line[0]]) ? OneWordCells[line[0]] : [line];
+
     /// <summary>The text of every column of a table (header and body rows), for ColumnWidths.</summary>
     public static ColumnText[] ColumnTexts(MarkdownTable table, ILineSource source, Func<int, LineRender> render)
     {
         var columns = Enumerable.Range(0, table.ColumnCount).Select(_ => new ColumnText()).ToArray();
         // The longest word of each cell, by column, for TypicalWord.
         var cellWords = Enumerable.Range(0, columns.Length).Select(_ => new List<int>(table.Rows.Count)).ToArray();
+        foreach (var column in columns) column.Cells.Capacity = table.Rows.Count;
+        // Reused for every cell: a large CSV file has hundreds of thousands of cells, and four lists or arrays made for
+        // each took seconds (most of it collecting them again).
+        var lines = new List<int[]>(1);
+        var words = new List<int>();
         foreach (var row in table.Rows)
         {
             if (row.Kind == MdLineKind.TableSeparator) continue;
@@ -143,18 +173,18 @@ public static class TableWrap
             bool header = row.Kind == MdLineKind.TableHeader;
             for (int c = 0; c < columns.Length; c++)
             {
-                string text = c < row.Cells.Count ? CellText(line, row.Cells[c], r) : "";
+                // A span of the line for most cells: a string made for each of them was one more object a cell.
+                ReadOnlySpan<char> text = c < row.Cells.Count ? CellSpan(line, row.Cells[c], r, out _) : default;
                 var column = columns[c];
                 int cellWord = 0;
                 // The lines of the cell and the widths of their words, read in one pass (a large CSV file has
                 // hundreds of thousands of cells: splitting them into strings took about a second).
-                var lines = new List<int[]>(1);
-                var words = new List<int>();
+                lines.Clear();
                 int lineStart = 0;
                 for (int i = 0; i <= text.Length; i++)
                 {
                     if (i < text.Length && text[i] != '\n') continue;
-                    var part = text.AsSpan(lineStart, i - lineStart);
+                    var part = text.Slice(lineStart, i - lineStart);
                     words.Clear();
                     int width = 0, at = 0;
                     while (at < part.Length)
@@ -181,21 +211,21 @@ public static class TableWrap
                                     }
                         }
                     }
-                    lines.Add(words.ToArray());
+                    lines.Add(Words(words));
                     column.Natural = Math.Max(column.Natural, width);
                     column.Amount += width;
                     lineStart = i + 1;
                 }
-                column.Cells.Add(lines.ToArray());
+                column.Cells.Add(lines.Count == 1 && lines[0].Length <= 1 ? OneLine(lines[0]) : lines.ToArray());
                 cellWords[c].Add(cellWord);
             }
         }
         for (int c = 0; c < columns.Length; c++)
         {
-            var words = cellWords[c];
-            if (words.Count == 0) continue;
-            words.Sort();
-            columns[c].TypicalWord = words[Math.Min(words.Count - 1, words.Count * 95 / 100)];
+            var longest = cellWords[c];
+            if (longest.Count == 0) continue;
+            longest.Sort();
+            columns[c].TypicalWord = longest[Math.Min(longest.Count - 1, longest.Count * 95 / 100)];
         }
         return columns;
     }

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **FIXED:** Large CSV files open faster (a file of 200 000 rows by about a third) and take less memory.
 - **NEW:** On macOS the shortcuts use Cmd instead of Ctrl (words: Option), the menu is in the bar at the top of the screen, and files opened from Finder (Open With, a double click, a drop on the Dock icon) open in Eel-ditor.
 - **CHANGED:** On macOS and Linux a deleted file goes to the Trash, as on Windows to the Recycle Bin (it was deleted for good). Marking a document confidential there says that its backups are not encrypted (only on Windows).
 - **FIXED:** On macOS the app went down as it opened when the user name was long (reported by a macOS user).

@@ -340,3 +340,10 @@ public sealed class StringLineSource : ILineSource
     public int LineCount => _lines.Length;
     public string GetLine(int index) => _lines[index];
 }
+
+/// <summary>Lines read once into an array (a model built in several passes reads each line once, not once a pass).</summary>
+public sealed class ArrayLineSource(string[] lines) : ILineSource
+{
+    public int LineCount => lines.Length;
+    public string GetLine(int index) => lines[index];
+}

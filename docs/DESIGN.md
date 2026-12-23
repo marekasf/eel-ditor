@@ -241,6 +241,12 @@ test builds away from the running app's folder.
   (`EELDITOR_EXPLORE=1`) runs 26 such files through the editor's features and fails on any step that keeps the window
   busy for over 15 s; the Markdown ones are also a fast regular test (`PathologicalInputTests`). Headless text layout is
   a stub, so what it finds is checked in the real app.
+- **A large CSV file makes as few objects as it can** (a file of 200 000 short rows kept the window busy for 7 s in
+  a Debug build, 5 s now; half the memory made): each line is read from the document once (`ArrayLineSource`; it was
+  read in four passes), the header check makes the values of the rows it reads (`RowValues`; it made every value of
+  the file), number columns are found in the same pass and a plain number is known without making its value
+  (`IsPlainNumber`), and measuring the columns reads cells as spans and shares the arrays of the commonest cells (a
+  number or a word: `TableWrap.Words`). Most of the time had gone to collecting the objects again.
 ---
 
 ## 3a. Binary files (hex view)

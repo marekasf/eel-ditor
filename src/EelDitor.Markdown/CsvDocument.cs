@@ -124,6 +124,20 @@ public static class CsvDocument
         return best;
     }
 
+    /// <summary>Digits with an optional sign and one decimal point or comma: a number in every culture IsNumber reads.</summary>
+    internal static bool IsPlainNumber(ReadOnlySpan<char> v)
+    {
+        int i = v.Length > 0 && v[0] is '-' or '+' ? 1 : 0, digits = 0;
+        bool point = false;
+        for (; i < v.Length; i++)
+        {
+            if (char.IsAsciiDigit(v[i])) digits++;
+            else if (v[i] is '.' or ',' && !point && digits > 0 && i + 1 < v.Length) point = true;
+            else return false;
+        }
+        return digits > 0;
+    }
+
     private static bool IsNumber(string value)
     {
         string v = value.Trim();
@@ -179,41 +193,61 @@ public static class CsvDocument
         int n = source.LineCount;
         var lines = new LineRender[n];
         var split = new List<CsvField>?[n];
+        // Each line read from the document once (it was read in four passes: a large file took seconds to open).
+        var texts = new string[n];
         multiLine = false;
         tooWide = null;
         for (int i = 0; i < n; i++)
         {
-            split[i] = SplitLine(source.GetLine(i), delimiter);
+            texts[i] = source.GetLine(i);
+            split[i] = SplitLine(texts[i], delimiter);
             if (split[i] is null) multiLine = true;
             else if (tooWide is null && split[i]!.Count > MaxColumns) tooWide = (i, split[i]!.Count);
         }
         if (multiLine) tooWide = null;
         // The last line of a file that ends with a line break is no record.
         int last = n - 1;
-        while (last >= 0 && source.GetLine(last).Length == 0) last--;
+        while (last >= 0 && texts[last].Length == 0) last--;
         if (multiLine || tooWide is not null || last < 0)
         {
             for (int i = 0; i < n; i++) lines[i] = new LineRender { Kind = MdLineKind.Normal };
             return new MarkdownDocument(lines, []);
         }
 
-        // Each line read once: read again for each of its fields, a file of 50 000 columns took minutes to open.
-        var values = Enumerable.Range(0, last + 1).Select(i =>
-        {
-            string text = source.GetLine(i);
-            return (IReadOnlyList<string>)split[i]!.Select(f => Value(text[f.Start..f.End])).ToList();
-        }).ToList();
-        bool hasHeader = header ?? LooksLikeHeader(values);
+        // The values of a row made when asked (the header check reads the first rows; it made every value of the file).
+        bool hasHeader = header ?? LooksLikeHeader(new RowValues(texts, split, last + 1));
         var table = new MarkdownTable { FirstLine = 0, Syntax = TableSyntax.Csv, Delimiter = delimiter };
+        table.Rows.Capacity = last + 1;
         int columns = 0;
+        // Columns of numbers are aligned to the right (display only): a column is one while every value in it is a
+        // number, and it has one.
+        var hasValue = new List<bool>();
+        var allNumbers = new List<bool>();
         for (int i = 0; i <= last; i++)
         {
-            string text = source.GetLine(i);
+            string text = texts[i];
             var kind = i == 0 && hasHeader ? MdLineKind.TableHeader : MdLineKind.TableBody;
             var row = new TableRow { LineIndex = i, Kind = kind, HasLeadingPipe = false };
+            row.Cells.Capacity = split[i]!.Count;
             var render = new LineRender { Kind = kind, TableIndex = 0 };
-            foreach (var f in split[i]!)
+            for (int c = 0; c < split[i]!.Count; c++)
             {
+                var f = split[i]![c];
+                if (kind == MdLineKind.TableBody)
+                {
+                    while (allNumbers.Count <= c) { allNumbers.Add(true); hasValue.Add(false); }
+                    if (allNumbers[c])
+                    {
+                        // A plain number (most cells of a number column) is known without making its value.
+                        var raw = text.AsSpan(f.Start, f.End - f.Start).Trim();
+                        if (!f.Quoted && IsPlainNumber(raw)) hasValue[c] = true;
+                        else if (Value(text[f.Start..f.End]) is { } value && value.Trim().Length > 0)
+                        {
+                            hasValue[c] = true;
+                            if (!IsNumber(value)) allNumbers[c] = false;
+                        }
+                    }
+                }
                 int closing = f.End < text.Length ? f.End : -1;
                 row.Cells.Add(new TableCell(f.Start, f.End, closing) { Literal = true });
                 if (f.Quoted)
@@ -232,17 +266,31 @@ public static class CsvDocument
         }
         for (int i = last + 1; i < n; i++) lines[i] = new LineRender { Kind = MdLineKind.Normal };
 
-        // Columns of numbers are aligned to the right (display only).
         for (int c = 0; c < columns; c++)
-        {
-            var body = values.Skip(hasHeader ? 1 : 0).Where(r => c < r.Count && r[c].Trim().Length > 0).Select(r => r[c]).ToList();
-            table.Alignments.Add(body.Count > 0 && body.All(IsNumber) ? ColumnAlignment.Right : ColumnAlignment.None);
-        }
+            table.Alignments.Add(c < allNumbers.Count && hasValue[c] && allNumbers[c] ? ColumnAlignment.Right : ColumnAlignment.None);
         // A space after each delimiter, so the columns do not touch (display only). Not after a delimiter that ends
         // the line ("a;b;"): a padding at the line's end lies outside a grid row, which then was no longer one element
         // (a double click there selected the whole row as a word).
-        TableLayout.ComputePaddings(table, source, lines, gapAfterDelimiter: 1);
+        TableLayout.ComputePaddings(table, new ArrayLineSource(texts), lines, gapAfterDelimiter: 1);
         return new MarkdownDocument(lines, [table]);
+    }
+
+    /// <summary>The values of the rows, each row's made when it is first asked for.</summary>
+    private sealed class RowValues(string[] texts, List<CsvField>?[] split, int count) : IReadOnlyList<IReadOnlyList<string>>
+    {
+        private readonly IReadOnlyList<string>?[] _rows = new IReadOnlyList<string>?[count];
+
+        public int Count => count;
+
+        public IReadOnlyList<string> this[int index] =>
+            _rows[index] ??= split[index]!.Select(f => Value(texts[index][f.Start..f.End])).ToList();
+
+        public IEnumerator<IReadOnlyList<string>> GetEnumerator()
+        {
+            for (int i = 0; i < count; i++) yield return this[i];
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
     /// <summary>The first line that opens a quoted field not closed on it (why a file is shown as text), or null.</summary>
