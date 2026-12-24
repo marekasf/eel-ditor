@@ -942,10 +942,10 @@ public partial class MainWindow
     private ContextMenu BuildFileContextMenu(TreeViewItem item)
     {
         var menu = new ContextMenu();
-        menu.Opening += (_, _) =>
+        menu.Opening += (_, e) =>
         {
             menu.Items.Clear();
-            if (item.DataContext is not EditorDocument doc) return;
+            if (item.DataContext is not EditorDocument doc) { e.Cancel = true; return; } // an empty menu shows as a thin line
             MenuItem M(string key, Action a, bool enabled = true)
             {
                 var mi = new MenuItem { Header = Loc.T(key), IsEnabled = enabled };
@@ -990,10 +990,10 @@ public partial class MainWindow
     private ContextMenu BuildGroupContextMenu(TreeViewItem item)
     {
         var menu = new ContextMenu();
-        menu.Opening += (_, _) =>
+        menu.Opening += (_, e) =>
         {
             menu.Items.Clear();
-            if (item.DataContext is not FileGroup group) return;
+            if (item.DataContext is not FileGroup group) { e.Cancel = true; return; } // an empty menu shows as a thin line
             MenuItem M(string key, Action a, bool enabled = true)
             {
                 var mi = new MenuItem { Header = Loc.T(key), IsEnabled = enabled };

@@ -224,6 +224,88 @@ public class GitTabTests
     }
 
     [AvaloniaFact]
+    public async Task ARightClickOnAFolder_StagesOrUnstagesTheWholeFolder_AndNoEmptyMenuOpens()
+    {
+        // A right click on a folder opened an empty menu, seen as a thin black line beside it; the user expected
+        // "Stage the whole folder" there (user's report).
+        if (!GitService.IsAvailable) return;
+        string root = await Repository();
+        var w = Open(new AppSettings(), Path.Combine(root, "a.txt"));
+        Until(() => GitPanel.AllRows(Unstaged(w)).Count() == 4);
+        w.UpdateLayout();
+        var panel = Panel(w);
+        var unstaged = Unstaged(w);
+        var staged = panel.GetVisualDescendants().OfType<ListBox>().Skip(1).First();
+
+        // Nothing selected and no folder clicked: the menu does not open at all.
+        unstaged.SelectedItems!.Clear();
+        Pump();
+        unstaged.RaiseEvent(new ContextRequestedEventArgs { RoutedEvent = Control.ContextRequestedEvent, Source = unstaged });
+        Pump();
+        Assert.False(unstaged.ContextMenu!.IsOpen);
+
+        List<string> RightClickFolder(ListBox list, string name)
+        {
+            w.UpdateLayout();
+            var folder = ((System.Collections.IEnumerable)list.ItemsSource!).OfType<GitFolderRow>().Single(f => f.Display == name);
+            var item = (Control)list.ContainerFromItem(folder)!;
+            var point = item.TranslatePoint(new Point(item.Bounds.Width / 2, item.Bounds.Height / 2), w)!.Value;
+            w.MouseDown(point, MouseButton.Right);
+            w.MouseUp(point, MouseButton.Right);
+            Pump();
+            Assert.True(list.ContextMenu!.IsOpen);
+            return list.ContextMenu.Items.OfType<MenuItem>().Select(m => (string)m.Header!).ToList();
+        }
+
+        // The folder "src" with its subfolder "views": both files are staged, the root's are not; the folder stays unfolded.
+        Assert.Equal([Loc.T("Git.StageFolder")], RightClickFolder(unstaged, "src"));
+        unstaged.ContextMenu!.Items.OfType<MenuItem>().Single().RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+        unstaged.ContextMenu.Close();
+        Until(() => GitPanel.AllRows(staged).Count() == 2);
+        Assert.Equal(["main.cs", "panel.cs"], GitPanel.AllRows(staged).Select(r => r.Name).Order());
+        Assert.Equal(["a.txt", "b.txt"], GitPanel.AllRows(Unstaged(w)).Select(r => r.Name).Order());
+
+        // In the staged list, the subfolder alone goes back.
+        Assert.Equal([Loc.T("Git.UnstageFolder")], RightClickFolder(staged, "views"));
+        staged.ContextMenu!.Items.OfType<MenuItem>().Single().RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+        staged.ContextMenu.Close();
+        Until(() => GitPanel.AllRows(staged).Count() == 1);
+        Assert.Equal("main.cs", GitPanel.AllRows(staged).Single().Name);
+        w.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task TheFoldArrows_OfTheOpenFilesTree_AndOfTheGitTree_AreOneShape()
+    {
+        // The Open files tree had the theme's filled chevron (12×6), the Git tab its own stroked arrow (8×4) (user's report).
+        if (!GitService.IsAvailable) return;
+        string root = await Repository();
+        SettingsStore.UseDirectory(TestDirs.New());
+        var w = new MainWindow(new AppSettings(), [Path.Combine(root, "src", "main.cs"), Path.Combine(root, "a.txt")]);
+        w.Show();
+        Until(() => w.StartupCompleted);
+        Pump();
+        w.UpdateLayout();
+        static Avalonia.Controls.Shapes.Path Arrow(Visual where) =>
+            where.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>().First(p => p.Name == "TreeArrow" || p.StrokeThickness == 1.3);
+        var group = w.GetVisualDescendants().OfType<TreeViewItem>().First(i => i.DataContext is FileGroup && i.IsExpanded);
+        var files = Arrow(group);
+        Assert.Equal("TreeArrow", files.Name);
+        var expanded = Application.Current!.FindResource("TreeArrowExpanded");
+        Assert.Same(expanded, files.Data);
+
+        w.SideTabs.SelectedItem = w.GitTab;
+        Until(() => GitPanel.AllRows(Unstaged(w)).Count() == 4);
+        w.UpdateLayout();
+        var folder = Unstaged(w).ContainerFromItem(((System.Collections.IEnumerable)Unstaged(w).ItemsSource!).OfType<GitFolderRow>().First())!;
+        var git = Arrow(folder);
+        Assert.Same(expanded, git.Data);
+        Assert.Equal((files.Bounds.Width, files.Bounds.Height, files.StrokeThickness), (git.Bounds.Width, git.Bounds.Height, git.StrokeThickness));
+        Assert.Equal(((Avalonia.Media.ISolidColorBrush)files.Stroke!).Color, ((Avalonia.Media.ISolidColorBrush)git.Stroke!).Color);
+        w.Close();
+    }
+
+    [AvaloniaFact]
     public async Task TheTwoLists_ShareTheHeight_AsTheSplitterBetweenThemIsMoved()
     {
         if (!GitService.IsAvailable) return;

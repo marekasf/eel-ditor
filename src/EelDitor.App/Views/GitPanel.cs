@@ -8,6 +8,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using EelDitor.App.Documents;
 using EelDitor.App.Services;
 using EelDitor.Core.Git;
@@ -500,9 +501,16 @@ public sealed class GitPanel : DockPanel
         // A right click selects the row for its menu, and does nothing else: showing its changes took the focus to
         // the comparison, which closed the menu as it opened (user's report).
         bool rightClick = false;
-        list.AddHandler(PointerPressedEvent, (_, e) => rightClick = !e.GetCurrentPoint(list).Properties.IsLeftButtonPressed,
-            RoutingStrategies.Tunnel, handledEventsToo: true);
-        list.AddHandler(KeyDownEvent, (_, _) => rightClick = false, RoutingStrategies.Tunnel, handledEventsToo: true);
+        // The folder a right click was on: its menu stages (or unstages) the whole folder.
+        GitFolderRow? clickedFolder = null;
+        list.AddHandler(PointerPressedEvent, (_, e) =>
+        {
+            rightClick = !e.GetCurrentPoint(list).Properties.IsLeftButtonPressed;
+            clickedFolder = rightClick
+                ? (e.Source as Visual)?.GetSelfAndVisualAncestors().OfType<ListBoxItem>().FirstOrDefault()?.Content as GitFolderRow
+                : null;
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
+        list.AddHandler(KeyDownEvent, (_, _) => { rightClick = false; clickedFolder = null; }, RoutingStrategies.Tunnel, handledEventsToo: true);
         list.SelectionChanged += (_, e) =>
         {
             // A folder is not a file to select: a click on it folds or unfolds it.
@@ -521,12 +529,26 @@ public sealed class GitPanel : DockPanel
         };
         list.DoubleTapped += (_, _) => { if (list.SelectedItem is GitRow r) RequestOpen(r); };
         var menu = new ContextMenu();
-        menu.Opening += (_, _) =>
+        menu.Opening += (_, e) =>
         {
             menu.Items.Clear();
-            var rows = Rows(list);
-            if (rows.Count == 0) return;
             MenuItem M(string key, Action a) { var m = new MenuItem { Header = Loc.T(key) }; m.Click += (_, _) => a(); return m; }
+            if (clickedFolder is { } folder)
+            {
+                var inFolder = Rows(list, all: true)
+                    .Where(r => r.Folder.Equals(folder.Path, StringComparison.OrdinalIgnoreCase)
+                        || r.Folder.StartsWith(folder.Path + "/", StringComparison.OrdinalIgnoreCase)).ToList();
+                if (inFolder.Count > 0)
+                {
+                    menu.Items.Add(staged
+                        ? M("Git.UnstageFolder", () => UnstageRequested?.Invoke(inFolder))
+                        : M("Git.StageFolder", () => StageRequested?.Invoke(inFolder)));
+                    return;
+                }
+            }
+            var rows = Rows(list);
+            // An empty menu opened as a thin line, a black stroke beside the folder (user's report).
+            if (rows.Count == 0) { e.Cancel = true; return; }
             if (rows[0].Staged) menu.Items.Add(M("Git.Unstage", () => UnstageRequested?.Invoke(rows)));
             else menu.Items.Add(M(rows.All(r => r.Entry.IsUntracked) ? "Git.Add" : "Git.Stage", () => StageRequested?.Invoke(rows)));
             if (!rows[0].Staged && rows.Any(r => !r.Entry.IsUntracked))
@@ -571,12 +593,13 @@ public sealed class GitPanel : DockPanel
             {
                 if (item is GitFolderRow f)
                 {
+                    // The arrow of the Open files tree (Styles.axaml): they differed in shape and size (user's report).
                     var arrow = new Avalonia.Controls.Shapes.Path
                     {
-                        Data = Geometry.Parse(f.Expanded ? "M1,3 L5,7 L9,3" : "M3,1 L7,5 L3,9"),
-                        StrokeThickness = 1.3, Width = 10, Height = 10,
+                        StrokeThickness = 1.3, Width = 12, Height = 12,
                         HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
-                    }.Res(Avalonia.Controls.Shapes.Shape.StrokeProperty, "DimTextBrush");
+                    }.Res(Avalonia.Controls.Shapes.Shape.StrokeProperty, "DimTextBrush")
+                     .Res(Avalonia.Controls.Shapes.Path.DataProperty, f.Expanded ? "TreeArrowExpanded" : "TreeArrowCollapsed");
                     var arrowBox = new Border { Width = ArrowRoom, Child = arrow };
                     var count = new TextBlock { Text = f.Count.ToString(), FontSize = 11, Margin = new Thickness(6, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center }
                         .Res(TextBlock.ForegroundProperty, "DimTextBrush");

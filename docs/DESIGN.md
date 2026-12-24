@@ -956,10 +956,15 @@ diff-friendly mode.
   window's other splitters are: a transparent one would be as hard to find.
 - **The Git tab's lists by folder** are a tree as the open files' groups are (folders first, a folder inside another
   named relative to it, a count of the files in it), and **look as that tree does** (user's question whether the
-  difference was meant: it was not): the same arrows, indents, row height, fonts and path separators, a file's name
+  difference was meant: it was not): the same arrows (one shape and size for every tree, `TreeArrowCollapsed`/`Expanded`
+  in Styles.axaml, between the theme's 12×6 chevron and the Git tab's 8×4 arrow: user's request), indents, row
+  height, fonts and path separators, a file's name
   in the colour of its state and the state's letter on the right; a click on a folder folds or unfolds it and does not select it
-  (Stage, Unstage and the menu act on files only; "Stage all" includes the files of folded folders). By name and by
-  date (modified on disk) they are flat lists naming each file's folder.
+  (Stage, Unstage and the files' menu act on files only; "Stage all" includes the files of folded folders). **A right
+  click on a folder** gives "Stage the whole folder" (in the staged list "Unstage the whole folder"): its files and
+  its subfolders' files, also folded ones (user's request: a narrower "Stage all"). A menu with nothing in it does not
+  open (it showed as a thin black line beside the folder). By name and by date (modified on disk) they are flat lists
+  naming each file's folder.
 - **Repository log** (Git panel → Log, Compare → Repository log), TortoiseGit-like: the selected commit's whole message,
   hash, parents, author with e-mail and committer; its files; for a file (double click: the changes) Show changes,
   Open this version, Compare with working copy. Two commits selected (Ctrl+click) list the files that differ
