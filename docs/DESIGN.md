@@ -1109,6 +1109,11 @@ diff-friendly mode.
   the reporter tests it.
 - **Option types on macOS** (macOS's AltGr): Option (+ Shift) + a key that gives a character (ż, ć, Ω) is text, never
   an Alt shortcut (`KeyMap.IsOptionText`; user's report); Option with arrows or Enter is still a shortcut.
+- **Alt alone opens the menu bar** (Avalonia, as in every Windows program), **but not an Alt released after the window
+  lost the focus**: Alt+Tab away presses Alt in the window and Alt+Tab back releases it there, which Avalonia took for
+  Alt pressed alone; the menu then had the focus and the arrows went into it, while Ctrl+V still pasted (user's report:
+  "after a paste, Up went into the menu"). The release still reaches Avalonia, so that it forgets its Alt (swallowed,
+  the next Alt pressed alone did nothing), and the menu it opens is closed at once with the focus given back.
 - **In a text box** (the find bar, the filter, a dialog) the commands that edit or move in the document's text
   (`ActsOnTheEditorsText`: those not allowed while comparing, `edit.*`, copying a side of a comparison) do not run:
   Ctrl+D in the find box duplicated a line of the document behind it (user's report). The line commands (duplicate,

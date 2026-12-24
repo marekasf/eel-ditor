@@ -84,6 +84,59 @@ public class MainWindowSmokeTests
         Press(w, Key.D, RawInputModifiers.Control);
         Assert.Equal(2, ((EelDitor.App.Documents.OpenFilesModel)w.DataContext!).Documents.Count);
     }
+
+    // User's report: after a new file and a paste, Up went from the editor into the menu bar. Alt+Tab to copy the text
+    // elsewhere pressed Alt in this window, Alt+Tab back released it here, and Avalonia took that for Alt pressed alone,
+    // which opens the menu. Ctrl+V still pasted (the window runs shortcuts), but the arrows went to the menu.
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AltReleasedAfterSwitchingWindows_DoesNotOpenTheMenu_AltAloneStillDoes(bool switched)
+    {
+        var w = Open();
+        w.Editor.TextArea.Focus();
+        Press(w, Key.N, RawInputModifiers.Control);
+        var focus = TopLevel.GetTopLevel(w)!.FocusManager!;
+
+        w.KeyPressQwerty(PhysicalKey.AltLeft, RawInputModifiers.Alt);
+        Dispatcher.UIThread.RunJobs();
+        if (switched)
+        {
+            // The headless window's platform callbacks, as Windows calls them on Alt+Tab away and back.
+            var impl = w.PlatformImpl!;
+            Action? Callback(string name) => typeof(Avalonia.Platform.IWindowBaseImpl).GetProperty(name)!.GetValue(impl) as Action;
+            Callback("Deactivated")!.Invoke();
+            Dispatcher.UIThread.RunJobs();
+            Callback("Activated")!.Invoke();
+            Dispatcher.UIThread.RunJobs();
+        }
+        w.KeyReleaseQwerty(PhysicalKey.AltLeft, RawInputModifiers.None);
+        Dispatcher.UIThread.RunJobs();
+
+        if (!switched)
+        {
+            // Alt pressed and released in the window: the menu bar, as in every Windows program.
+            Assert.IsType<MenuItem>(focus.GetFocusedElement());
+            return;
+        }
+        Assert.IsAssignableFrom<AvaloniaEdit.Editing.TextArea>(focus.GetFocusedElement());
+        await w.Clipboard!.SetTextAsync("one\ntwo\nthree");
+        w.KeyPressQwerty(PhysicalKey.V, RawInputModifiers.Control);
+        w.KeyReleaseQwerty(PhysicalKey.V, RawInputModifiers.Control);
+        Dispatcher.UIThread.RunJobs();
+        int afterPaste = w.Editor.CaretOffset;
+        w.KeyPressQwerty(PhysicalKey.ArrowUp, RawInputModifiers.None);
+        w.KeyReleaseQwerty(PhysicalKey.ArrowUp, RawInputModifiers.None);
+        Dispatcher.UIThread.RunJobs();
+        Assert.IsAssignableFrom<AvaloniaEdit.Editing.TextArea>(focus.GetFocusedElement());
+        Assert.True(w.Editor.CaretOffset < afterPaste);
+
+        // A later Alt pressed alone in the window opens the menu again.
+        w.KeyPressQwerty(PhysicalKey.AltLeft, RawInputModifiers.Alt);
+        w.KeyReleaseQwerty(PhysicalKey.AltLeft, RawInputModifiers.None);
+        Dispatcher.UIThread.RunJobs();
+        Assert.IsType<MenuItem>(focus.GetFocusedElement());
+    }
 }
 
 public class DiffInWindowTests

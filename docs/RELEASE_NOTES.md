@@ -1,5 +1,9 @@
 # Release notes
 
+## Unreleased
+
+- **FIXED:** After switching to another program and back with Alt+Tab (to copy something, for example), the menu bar took the keyboard: the arrow keys went into the menu instead of moving the cursor in the text.
+
 ## 1.2.0
 
 - **FIXED:** Large CSV files open faster (a file of 200 000 rows by about a third) and take less memory.
