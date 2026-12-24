@@ -10,6 +10,7 @@
 - **FIXED:** While a table cell is edited, Cut works from the menu and the toolbar, Undo and Redo act on the cell and keep it open (Undo closed the cell and undid the whole edit), and scrolling no longer ends the edit (typing brings the cell back into view); opening the special characters keeps the cell open and types into it.
 - **FIXED:** Shortcuts such as Ctrl+D, Ctrl+L or Alt+Up pressed in the find box (or another text box) changed the document behind it, and the line commands (duplicate, delete, move lines, comment, upper/lower case) changed a read-only document.
 - **FIXED:** Building on macOS or Linux left out the translations and the syntax colours; running from source works with a newer .NET than 10.
+- **FIXED:** Saving again while a large file was still being written (Ctrl+S pressed twice) could ask whether to overwrite a change "made by another program", or fail to save; the second save now waits for the first.
 - **FIXED:** "Match whole word only" never found a text ending (or starting) with punctuation next to a word: "inc=" in "inc=5", "(b)" in "a(b)c".
 - **FIXED:** In a very wide table (thousands of columns) shown as a grid, each redraw took seconds while a search was marked.
 - **FIXED:** Going through the results of Find all or Find in files (F4, or scrolling the list) with thousands of hits could break the drawing of the whole window (text over text in the editor and in the results), and the app could then go down.

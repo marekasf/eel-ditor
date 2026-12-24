@@ -95,7 +95,10 @@ test builds away from the running app's folder.
   (`Flush(true)`) before the replace, and so are the settings and the session: with only the system cache flushed,
   a power cut just after the replace can leave an empty file in place of both versions. A symbolic link is followed
   and its target replaced (the link stays a link); a file with several hard links is written in place, because a
-  replace gives the saved name a new file and the other names would keep the old text.
+  replace gives the saved name a new file and the other names would keep the old text. **One save of a document at
+  a time** (`EditorDocument.SaveGate`): a save started while another is writing waits, then writes the text as it is
+  then. **Why:** Ctrl+S pressed again while a large file was written replaced the file twice at once; the second save
+  took the first one's write for another program's change and asked about it, or failed under load.
 - **Regex lines are the editor's lines.** .NET's multiline `^`, `$` and `.` know only "\n"; in a CRLF file `$`
   stood between "\r" and "\n" (`;$` found nothing, `$` → `!` split the line breaks) and `.` took the "\r". The
   pattern is rewritten (`SearchOptions.WithEditorLines`) so that lines end at "\r\n", "\n" or "\r", as Notepad++

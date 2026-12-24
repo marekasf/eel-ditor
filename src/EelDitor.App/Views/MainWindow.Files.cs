@@ -369,8 +369,20 @@ public partial class MainWindow
         return false;
     }
 
-    /// <summary>Writes the document to <paramref name="path"/> (its own file, or another for "Save as").</summary>
+    /// <summary>
+    /// Writes the document to <paramref name="path"/> (its own file, or another for "Save as"), after the document's
+    /// saves already under way. Two at once (Ctrl+S pressed again while a large file was written) replaced the file at
+    /// the same moment: the second took the first one's write for another program's change and asked about it, or
+    /// failed to save under load.
+    /// </summary>
     internal async Task<bool> SaveToAsync(EditorDocument doc, string path)
+    {
+        await doc.SaveGate.WaitAsync();
+        try { return await WriteToAsync(doc, path); }
+        finally { doc.SaveGate.Release(); }
+    }
+
+    private async Task<bool> WriteToAsync(EditorDocument doc, string path)
     {
         // A file open in another document: writing over it would leave two documents of one file, as renaming would.
         if (_files.FindByPath(path) is { } open && !ReferenceEquals(open, doc))

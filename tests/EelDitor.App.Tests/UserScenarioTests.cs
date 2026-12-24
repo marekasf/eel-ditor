@@ -378,11 +378,37 @@ public class UserScenarioTests
         w.RunCommand("file.save");
         doc.Document.Insert(0, "second ");
         w.RunCommand("file.save");
-        Until(() => !doc.IsDirty && File.ReadAllText(path).StartsWith("second first ", StringComparison.Ordinal), 30);
+        // Read once no save is under way: a read while the file is replaced makes the save fail (as another program's would).
+        Until(() => !doc.IsDirty && doc.SaveGate.CurrentCount == 1 && File.ReadAllText(path).StartsWith("second first ", StringComparison.Ordinal), 30);
         Pump(500);
         Assert.Empty(dialogs.Messages);
         Assert.StartsWith("second first ", File.ReadAllText(path));
         Assert.False(doc.IsDirty);
+        Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.tmp", SearchOption.AllDirectories));
+        w.Close();
+    }
+
+    [AvaloniaFact]
+    public void SavesStartedWhileOthersAreWriting_WaitForThem_AndTheLastTextIsOnDisk()
+    {
+        // Two saves at once replaced the file at the same moment, and under load the second failed ("Cannot save the
+        // file": the first one held it), found by the double Ctrl+S test in a full run.
+        var (w, doc, path) = Open(string.Concat(Enumerable.Repeat(new string('x', 99) + "\n", 30_000)));
+        using var dialogs = new DialogAnswerer();
+        for (int round = 0; round < 10; round++)
+        {
+            for (int n = 0; n < 4; n++)
+            {
+                doc.Document.Insert(0, $"{round}.{n} ");
+                w.RunCommand("file.save");
+            }
+            string expected = doc.Document.Text;
+            // Read once no save is under way: a read while the file is replaced makes the save fail.
+            Until(() => !doc.IsDirty && doc.SaveGate.CurrentCount == 1 && File.ReadAllText(path) == expected, 30);
+        }
+        Pump(300);
+        Assert.Empty(dialogs.Messages);
+        Assert.StartsWith("9.3 9.2 9.1 9.0 8.3 ", File.ReadAllText(path));
         Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.tmp", SearchOption.AllDirectories));
         w.Close();
     }

@@ -148,6 +148,9 @@ public sealed partial class EditorDocument : ObservableObject
 
     public bool IsLarge { get; set; }
 
+    /// <summary>One save of the document at a time (see <c>MainWindow.SaveToAsync</c>).</summary>
+    internal SemaphoreSlim SaveGate { get; } = new(1, 1);
+
     public DateTime LastWriteTimeUtc { get; set; }
 
     public long FileSize { get; set; }
