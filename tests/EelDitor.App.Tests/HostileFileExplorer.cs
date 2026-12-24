@@ -136,7 +136,15 @@ public class HostileFileExplorer
                 Step("raw off", () => w.RunCommand("md.raw"));
             }
             Step("search", () => { w.RunCommand("search.find"); w.FindBarControl!.FindText = "a"; });
-            Step("search off", () => Press(Key.Escape));
+            Step("search next", () => { for (int i = 0; i < 5; i++) Press(Key.Enter); });
+            Step("search back", () => { for (int i = 0; i < 5; i++) Press(Key.Enter, RawInputModifiers.Shift); });
+            Step("search word", () => { Press(Key.W, RawInputModifiers.Alt); Press(Key.Enter); });
+            Step("search regex", () => { Press(Key.W, RawInputModifiers.Alt); Press(Key.E, RawInputModifiers.Alt); w.FindBarControl!.FindText = "^.*a.*$"; });
+            Step("search plain", () => { Press(Key.E, RawInputModifiers.Alt); w.FindBarControl!.FindText = "a"; });
+            Step("find all", () => w.FindBarControl!.HandleKey(new KeyEventArgs { Key = Key.Enter, KeyModifiers = KeyModifiers.Alt }), 30);
+            Step("results", () => { for (int i = 0; i < 5; i++) w.RunCommand("search.nextResult"); w.RunCommand("search.prevResult"); });
+            Step("search off", () => { w.RunCommand("search.find"); Press(Key.Escape); });
+            Step("F3", () => { for (int i = 0; i < 5; i++) Press(Key.F3); Press(Key.F3, RawInputModifiers.Shift); });
             Step("diff", () => w.OpenDiff("HEAD", "q" + text[..(text.Length / 2)] + "Q" + text[(text.Length / 2)..], "working",
                 doc.Document, true, path), 40);
             Step("diff words", () => w.RunCommand("diff.words"), 30);

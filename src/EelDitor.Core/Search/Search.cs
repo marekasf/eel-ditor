@@ -34,7 +34,10 @@ public sealed record SearchOptions(
             SearchMode.Extended => System.Text.RegularExpressions.Regex.Escape(Unescape(Pattern)),
             _ => WithEditorLines(Pattern),
         };
-        if (WholeWord) pattern = $@"(?<![\p{{L}}\p{{N}}_])(?:{pattern})(?![\p{{L}}\p{{N}}_])";
+        // A word edge only where the match's own edge is a letter or digit (as in VS Code and Notepad++): "inc=" is a
+        // whole word in "inc=5", whose "=" ends no word; it was never found there.
+        const string w = @"[\p{L}\p{N}_]";
+        if (WholeWord) pattern = $@"(?:(?<!{w})|(?!{w}))(?:{pattern})(?:(?!{w})|(?<!{w}))";
         var options = RegexOptions.Multiline | RegexOptions.CultureInvariant;
         if (!MatchCase) options |= RegexOptions.IgnoreCase;
         if (rightToLeft) options |= RegexOptions.RightToLeft;

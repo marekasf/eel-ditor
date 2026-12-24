@@ -1151,6 +1151,10 @@ diff-friendly mode.
   make the cut's edges the text's edges, so Whole word, `^`, `$` and lookarounds matched there ("foo" of "xfoo" in a
   selection starting after the x; "foo" of "foobar" searched backward from inside it). Backward search is a
   right-to-left regex started at the caret. A match crossing the scope's edge is not found.
+- **Whole word** checks a word edge only where the match's own edge is a letter, digit or `_` (as VS Code and
+  Notepad++ do): "inc=" is found in "inc=5" but not in "xinc=5", "(b)" in "a(b)c". **Why:** the check wanted no
+  letter after the match whatever its last character was, so a pattern ending in punctuation was never found before a
+  word (found by the search tests). Letters are those of every alphabet (`\p{L}`), so "żółw" is not found in "żółwik".
 - Comparison commands say what they do: "Diff vs HEAD", "Diff vs version on disk", "Diff vs another file…".
 - **Menus are shallow where work happens often:** tables have a top-level Table menu; the Markdown menu lists the
   heading levels in place (no submenu); the plain-text view of Markdown is a View option.
@@ -1265,7 +1269,9 @@ device-independent pixels along that axis.
 **Why:** to show something on one's screen without the names of one's files.
 
 **Search matches are marked inside grid cells** too (a grid row is one element, which the editor's own marking cannot
-take apart). A CSV file's delimiters are found but not shown: they are the grid's borders.
+take apart). A CSV file's delimiters are found but not shown: they are the grid's borders. The matches of a row are
+placed all at once, in the cells they overlap only (`GridTextSelection.SourceRects` takes a line's ranges). **Why:**
+each match mapped every cell of its row: in a table of 3 000 columns a frame took seconds while a search was marked.
 
 ---
 

@@ -328,10 +328,12 @@ internal sealed class GridTextSelection : IBackgroundRenderer, IDisposable
     }
 
     /// <summary>
-    /// Where the source text [start, end) of a grid row is drawn, relative to the text view: the shown characters of
-    /// its cells that come from it (none for a delimiter or hidden markup). Null when the line is no grid row.
+    /// Where the source text ranges (in order, offsets in the line) of a grid row are drawn, relative to the text
+    /// view: the shown characters of its cells that come from them (none for a delimiter or hidden markup). Null when
+    /// the line is no grid row. All the ranges of a line at once, and only the cells they overlap: mapping every cell
+    /// of a row of 3 000, for each of a search's marks, took seconds a frame.
     /// </summary>
-    internal List<Rect>? SourceRects(TextView textView, int lineNumber, int start, int end)
+    internal List<Rect>? SourceRects(TextView textView, int lineNumber, IReadOnlyList<(int Start, int End)> ranges)
     {
         if (!_view.TablesAsGrid) return null;
         var visual = textView.GetVisualLine(lineNumber);
@@ -344,14 +346,26 @@ internal sealed class GridTextSelection : IBackgroundRenderer, IDisposable
         var documentLine = _view.Document.GetLineByNumber(lineNumber);
         string text = _view.Document.GetText(documentLine);
         var render = _view.RenderFor(documentLine);
-        for (int cell = 0; cell < row.Cells.Count; cell++)
+        var maps = new Dictionary<int, List<int>>();
+        var cells = row.Cells;
+        foreach (var (start, end) in ranges)
         {
-            var map = TableWrap.ShownToSource(text, row.Cells[cell], render);
-            int from = map.FindIndex(i => i >= start && i < end);
-            if (from < 0) continue;
-            int to = map.FindLastIndex(i => i >= start && i < end) + 1;
-            foreach (var (column, line, width) in el.Spans(cell, from, to))
-                rects.Add(new Rect(x0 + column * cw, y0 + line * lh, Math.Max(width, 1) * cw, lh));
+            // The first cell ending after the range's start (the cells are in order).
+            int lo = 0, hi = cells.Count;
+            while (lo < hi)
+            {
+                int mid = (lo + hi) / 2;
+                if (cells[mid].End <= start) lo = mid + 1; else hi = mid;
+            }
+            for (int cell = lo; cell < cells.Count && cells[cell].Start < end; cell++)
+            {
+                if (!maps.TryGetValue(cell, out var map)) maps[cell] = map = TableWrap.ShownToSource(text, cells[cell], render);
+                int from = map.FindIndex(i => i >= start && i < end);
+                if (from < 0) continue;
+                int to = map.FindLastIndex(i => i >= start && i < end) + 1;
+                foreach (var (column, line, width) in el.Spans(cell, from, to))
+                    rects.Add(new Rect(x0 + column * cw, y0 + line * lh, Math.Max(width, 1) * cw, lh));
+            }
         }
         return rects;
     }

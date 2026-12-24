@@ -67,6 +67,8 @@ public partial class MainWindow
 
     internal FindBar? FindBarControl => _findBar;
 
+    internal ResultsPanel? ResultsControl => _results;
+
     private ResultsPanel Results
     {
         get
@@ -657,8 +659,8 @@ public partial class MainWindow
     private void Highlight(SearchOptions options)
     {
         _searchHighlighter ??= new SearchHighlighter(Palette.SearchHighlight,
-            (textView, line, start, end) => _markdown is { } md && md.Editor.TextArea.TextView == textView
-                ? md.GridSelection.SourceRects(textView, line, start, end) : null);
+            (textView, line, ranges) => _markdown is { } md && md.Editor.TextArea.TextView == textView
+                ? md.GridSelection.SourceRects(textView, line, ranges) : null);
         var view = SearchEditor.TextArea.TextView;
         if (!ReferenceEquals(view, _searchHighlightedView))
         {
@@ -692,7 +694,7 @@ public partial class MainWindow
     }
 
     /// <summary>Marks all matches in the visible lines only, so it costs nothing for big files.</summary>
-    private sealed class SearchHighlighter(IBrush brush, Func<TextView, int, int, int, List<Avalonia.Rect>?> gridRects)
+    private sealed class SearchHighlighter(IBrush brush, Func<TextView, int, IReadOnlyList<(int Start, int End)>, List<Avalonia.Rect>?> gridRects)
         : IBackgroundRenderer
     {
         private IBrush _brush = brush;
@@ -712,25 +714,36 @@ public partial class MainWindow
             string text = doc.GetText(start, end - start);
             var builder = new BackgroundGeometryBuilder { CornerRadius = 2 };
             int n = 0;
+            // The matches of one line go together: a table row drawn as a grid is one element, and the matches are
+            // placed in its cells all at once.
+            DocumentLine? line = null;
+            var onLine = new List<(int Start, int End)>();
+            void Flush()
+            {
+                if (line is null || onLine.Count == 0) return;
+                if (gridRects(textView, line.LineNumber, onLine) is { } rects)
+                    foreach (var rect in rects) drawingContext.FillRectangle(_brush, rect);
+                else
+                    foreach (var (s, e) in onLine)
+                    {
+                        builder.AddSegment(textView, new TextSegment { StartOffset = line.Offset + s, Length = e - s });
+                        builder.CloseFigure();
+                    }
+                onLine.Clear();
+            }
             try
             {
                 foreach (Match m in Regex.Matches(text))
                 {
                     if (m.Length == 0) continue;
-                    // A table row drawn as a grid is one element: the match is placed in its cells.
-                    var line = doc.GetLineByOffset(start + m.Index);
-                    int at = start + m.Index - line.Offset;
-                    if (gridRects(textView, line.LineNumber, at, at + m.Length) is { } rects)
-                        foreach (var rect in rects) drawingContext.FillRectangle(_brush, rect);
-                    else
-                    {
-                        builder.AddSegment(textView, new TextSegment { StartOffset = start + m.Index, Length = m.Length });
-                        builder.CloseFigure();
-                    }
+                    int offset = start + m.Index;
+                    if (line is null || offset >= line.EndOffset + line.DelimiterLength) { Flush(); line = doc.GetLineByOffset(offset); }
+                    onLine.Add((offset - line.Offset, offset - line.Offset + m.Length));
                     if (++n > 2000) break;
                 }
             }
             catch (RegexMatchTimeoutException) { return; }
+            Flush();
             if (builder.CreateGeometry() is { } g) drawingContext.DrawGeometry(_brush, null, g);
         }
     }

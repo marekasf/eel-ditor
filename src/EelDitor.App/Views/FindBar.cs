@@ -155,6 +155,9 @@ public sealed class FindBar : Border
         ToolTip.SetTip(_count, text.Length > 12 ? text : null);
     }
 
+    /// <summary>What the count says ("3 of 17", "No results"…; tests).</summary>
+    internal string StatusText => _count.Text ?? "";
+
     public void FocusFind(bool replace = false)
     {
         var box = replace && ReplaceVisible ? _replace : _find;
