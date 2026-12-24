@@ -183,3 +183,13 @@ gantt
 ni
 d
 w
+
+# Release notes 1.2.0: examples from the Polish keyboard and from code (search texts, a Python keyword)
+ż
+inc
+b
+c
+for
+
+# Website: product names in the Markdown views comparison
+Visual
